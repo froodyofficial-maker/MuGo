@@ -67,7 +67,7 @@ async function refresh(force = false) {
     if (p && p.status !== 'ready' && s.status === 'ready') toast(s.source === 'edit' ? 'Edit rendered' : 'Ready to play offline', { img: thumb(s), sub: s.title });
     if (p && p.status !== 'error' && s.status === 'error') toast('Download failed', { error: true, sub: s.error || s.title });
   }
-  const sig = JSON.stringify([S.songs.map(s => [s.id, s.status, s.title, s.artist, s.liked, s.thumb, s.thumbVer, s.hidden]), S.playlists]);
+  const sig = JSON.stringify([S.songs.map(s => [s.id, s.status, s.title, s.artist, s.liked, s.thumb, s.thumbVer, s.hidden, s.pinned, s.plays]), S.playlists]);
   if (force || sig !== S.sig) {
     S.sig = sig;
     renderSidebar();
@@ -95,7 +95,7 @@ async function addLink(url) {
   if (!isYT(url)) { toast("That doesn't look like a YouTube link", { error: true }); return; }
   try {
     const r = await api.add(url);
-    if (r.kind === 'playlist') toast('Importing playlist…', { sub: 'Songs will appear as they are found' });
+    if (r.kind === 'playlist') toast('Importing playlist…', { sub: 'Its songs download in the background, and a matching playlist appears in the sidebar' });
     else if (r.song.status === 'ready') toast('Already in your library', { img: thumb(r.song), sub: r.song.title });
     else toast('Added — downloading in the background', { sub: r.song.title === 'Fetching info…' ? url : r.song.title });
     refresh(true);
@@ -173,6 +173,68 @@ function greeting() {
   return h < 5 ? 'Late night vibes' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
+/* ---------------- versions (an original and its edits) ---------------- */
+function rootOf(s) {
+  let r = s, guard = 0;
+  while (r && r.parent && S.byId[r.parent] && guard++ < 20) r = S.byId[r.parent];
+  return r || s;
+}
+const editOf = s => s && s.source === 'edit' && s.parent && S.byId[s.parent] ? S.byId[s.parent] : null;
+
+/* ---------------- Speed dial: picks based on what you listen to ---------------- */
+function hashStr(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967295; }
+function recommend(n = 9) {
+  const pool = S.songs.filter(s => ready(s) && !s.hidden);
+  if (!pool.length) return [];
+  const nowS = Date.now() / 1000, hour = new Date().getHours(), day = new Date().toDateString();
+  const key = s => (s.artist || '').trim().toLowerCase();
+  const artist = {}; let maxA = 1;
+  for (const s of pool) { const k = key(s); if (!k) continue; artist[k] = (artist[k] || 0) + (s.plays || 0) + (s.liked ? 3 : 0); maxA = Math.max(maxA, artist[k]); }
+  const fav = new Set(pool.filter(s => s.liked || (s.plays || 0) >= 3).map(s => rootOf(s).id));
+  const co = {};
+  for (const p of S.playlists) {
+    const f = p.songs.filter(id => S.byId[id] && fav.has(rootOf(S.byId[id]).id)).length;
+    if (f) for (const id of p.songs) co[id] = (co[id] || 0) + f / p.songs.length;
+  }
+  const maxP = Math.max(1, ...pool.map(s => s.plays || 0));
+  const scored = pool.map(s => {
+    const plays = s.plays || 0, h = s.hours || [], tot = h.reduce((a, b) => a + b, 0);
+    const hourAff = tot ? ((h[hour] || 0) + .5 * ((h[(hour + 23) % 24] || 0) + (h[(hour + 1) % 24] || 0))) / tot : 0;
+    const since = s.lastPlayed ? nowS - s.lastPlayed : 1e9;
+    const parts = {
+      plays: 2.2 * Math.log1p(plays) / Math.log1p(maxP),
+      liked: s.liked ? 1.2 : 0,
+      artist: key(s) ? (artist[key(s)] - (plays + (s.liked ? 3 : 0))) / maxA : 0,   // the artist's OTHER songs you play
+      playlist: .8 * Math.min(1, co[s.id] || 0),
+      hour: 1.5 * hourAff,
+      fresh: plays === 0 && nowS - s.added < 7 * 86400 ? .7 : 0,
+    };
+    let sc = Object.values(parts).reduce((a, b) => a + b, 0);
+    sc -= since < 1800 ? 2.5 : since < 6 * 3600 ? .6 : 0;     // you just heard it
+    sc += .3 * hashStr(s.id + day);                            // a little variety, stable for the day
+    if (s.pinned) sc += 100;
+    const top = Object.entries(parts).sort((a, b) => b[1] - a[1])[0];
+    const why = s.pinned ? 'Pinned' : top[1] < .15 ? 'From your library'
+      : { plays: `Played ${plays}×`, liked: 'You like this', artist: `More from ${s.artist}`, playlist: 'Goes with your favourites',
+          hour: 'You play this around now', fresh: 'New, not heard yet' }[top[0]];
+    return { s, sc, why };
+  }).sort((a, b) => b.sc - a.sc);
+  const seen = new Set(), out = [];
+  for (const r of scored) { const k = rootOf(r.s).id; if (seen.has(k)) continue; seen.add(k); out.push(r); if (out.length >= n) break; }
+  return out;
+}
+function speedDial() {
+  const picks = recommend(9);
+  if (picks.length < 3) return '';
+  return `<div class="section-head"><h2>${icon('dial')} Speed dial</h2><span class="sd-sub">Picked from what you listen to most · right-click to pin</span></div>
+    <div class="dial stagger">${picks.map(({ s, why }, i) => `
+      <div class="dial-tile ${s.pinned ? 'pinned' : ''}" style="--i:${i}" data-id="${s.id}">
+        ${artHTML(s)}<div class="dial-shade"></div>
+        ${s.pinned ? `<span class="dial-pin" title="Pinned">${icon('pin')}</span>` : ''}
+        <div class="dial-info"><b>${esc(s.title)}</b><span>${esc(why)}</span></div>
+        <button class="play-btn grad" data-act="play">${icon('play')}</button></div>`).join('')}</div>`;
+}
+
 function viewHome() {
   const songs = S.songs.filter(s => !s.hidden);
   const hiddenCount = S.songs.length - songs.length;
@@ -200,7 +262,8 @@ function viewHome() {
         <div class="stat" style="--i:2"><b>${S.playlists.length}</b><span>playlists</span></div>
         <div class="stat" style="--i:3"><b>${total >= 3600 ? (total / 3600).toFixed(1) + 'h' : Math.round(total / 60) + 'm'}</b><span>of music</span></div>
       </div></div>
-    ${quick.length ? `<div class="quick stagger">${quick.map((s, i) => `
+    ${speedDial()}
+    ${quick.length ? `<div class="section-head"><h2>Jump back in</h2></div><div class="quick stagger">${quick.map((s, i) => `
       <div class="quick-item" style="--i:${i}" data-id="${s.id}" data-ctx="quick">${artHTML(s)}<div class="t">${esc(s.title)}</div>
       <button class="play-btn grad" data-act="play">${icon('play')}</button></div>`).join('')}</div>` : ''}
     ${busy.length ? `<div class="section-head"><h2>Downloading</h2><a href="#/downloads">See all</a></div>
@@ -248,7 +311,8 @@ function statusText(s) {
 
 function songRow(s, i, opts = {}) {
   const r = ready(s);
-  const sub = r ? esc(s.artist || 'Unknown artist')
+  const parent = editOf(s);
+  const sub = r ? esc(s.artist || 'Unknown artist') + (parent ? ` <span class="ver-of">· version of ${esc(parent.title)}</span>` : '')
     : s.status === 'error' ? `<span class="status-line err">${icon('alert')} ${esc(s.error || 'Failed')}</span>`
     : `<span class="status-line"><span class="mini-bar ${s.status !== 'downloading' ? 'indet' : ''}" data-bar="${s.id}"><div style="width:${s.progress || 0}%"></div></span><span data-stat="${s.id}">${statusText(s)}</span></span>`;
   return `<div class="song" style="--i:${Math.min(i, 20)}" data-id="${s.id}" ${r ? 'draggable="true"' : ''}>
@@ -282,7 +346,8 @@ function viewCollection({ kicker, title, songs, cover, sub, emptyText, playlist,
     <div class="ch-actions">
       <button class="play-btn grad xl" data-act="play-all" ${playable ? '' : 'disabled'}>${icon('play')}</button>
       <button class="icon-btn lg" data-act="shuffle-all" title="Shuffle play">${icon('shuffle')}</button>
-      ${playlist ? `<button class="icon-btn lg" data-act="pl-menu" data-pl="${playlist}" title="More">${icon('more')}</button>` : ''}
+      ${playlist ? `<button class="icon-btn lg" data-act="pl-dl" data-pl="${playlist}" title="Download playlist (ZIP)">${icon('download')}</button>
+        <button class="icon-btn lg" data-act="pl-menu" data-pl="${playlist}" title="More">${icon('more')}</button>` : ''}
     </div>
     ${songs.length ? songList(songs, { playlist, reorder: !!playlist }) : `<div class="empty"><div class="bubble">${icon(cover === 'liked' ? 'heart' : 'music')}</div><h3>Nothing here yet</h3><p>${emptyText || 'Paste a YouTube link above to add your first song.'}</p></div>`}`;
 }
@@ -376,7 +441,7 @@ view.addEventListener('click', async e => {
   const id = item?.dataset.id;
   if (actEl && actEl.closest('#view')) {
     const act = actEl.dataset.act;
-    if (['play', 'like', 'menu', 'retry', 'play-pl', 'pl-menu', 'play-all', 'shuffle-all'].includes(act)) { e.preventDefault(); e.stopPropagation(); }
+    if (['play', 'like', 'menu', 'retry', 'play-pl', 'pl-menu', 'pl-dl', 'play-all', 'shuffle-all'].includes(act)) { e.preventDefault(); e.stopPropagation(); }
     ripple(actEl, e);
     if (act === 'play' && id) return playFromView(id, item);
     if (act === 'like' && id) return toggleLike(id, actEl);
@@ -384,11 +449,12 @@ view.addEventListener('click', async e => {
     if (act === 'retry' && id) { await api.retry(id); return refresh(true); }
     if (act === 'play-pl') { const p = S.playlists.find(p => p.id === actEl.dataset.pl); return startPlayback(p.songs, 0); }
     if (act === 'pl-menu') return playlistMenu(actEl.dataset.pl, e.clientX, e.clientY);
+    if (act === 'pl-dl') return downloadPlaylist(actEl.dataset.pl);
     if (act === 'play-all') return startPlayback(currentList, 0);
     if (act === 'shuffle-all') { Player.setShuffle(true); const i = Math.floor(Math.random() * currentList.length); return startPlayback(currentList, i); }
   }
   if (item && item.classList.contains('card') && ready(S.byId[id])) return playFromView(id, item);
-  if (item && item.classList.contains('quick-item')) return playFromView(id, item);
+  if (item && (item.classList.contains('quick-item') || item.classList.contains('dial-tile'))) return playFromView(id, item);
   if (item && item.classList.contains('song')) { $$('.song.selected').forEach(x => x.classList.remove('selected')); item.classList.add('selected'); }
 });
 view.addEventListener('dblclick', e => {
@@ -403,7 +469,7 @@ view.addEventListener('contextmenu', e => {
 function playFromView(id, el) {
   if (Player.current === id) return Player.toggle();
   // build context from the surrounding container
-  const container = el.closest('[data-list], .row-scroll, .quick, .cards') || view;
+  const container = el.closest('[data-list], .row-scroll, .quick, .cards, .dial') || view;
   let ids = $$('[data-id]', container).map(x => x.dataset.id).filter(i => ready(S.byId[i]));
   ids = [...new Set(ids)];
   if (!ids.includes(id)) ids = [id];
@@ -501,7 +567,10 @@ function songMenu(id, x, y) {
     { icon: s.liked ? 'heartFill' : 'heart', label: s.liked ? 'Remove from Liked' : 'Like', action: () => toggleLike(id) },
   );
   items.push({ icon: 'edit', label: 'Rename…', action: () => renameSong(id) });
-  items.push({ icon: 'image', label: 'Change cover image…', action: () => pickCover(id) });
+  items.push({ icon: 'palette', label: 'Edit cover art…', action: () => CoverEditor.open(id) });
+  items.push({ icon: 'image', label: 'Replace cover with an image…', action: () => pickCover(id) });
+  if (r) items.push(s.pinned ? { icon: 'pin', label: 'Unpin from Speed dial', action: () => setPinned(id, false) }
+                             : { icon: 'pin', label: 'Pin to Speed dial', action: () => setPinned(id, true) });
   items.push(s.hidden ? { icon: 'eye', label: 'Show on Home', action: () => setHidden(id, false) }
                       : { icon: 'eyeOff', label: 'Hide from Home', action: () => setHidden(id, true) });
   if (s.customThumb) items.push({ icon: 'refresh', label: 'Restore original cover', action: () => resetCover(id) });
@@ -517,6 +586,7 @@ function playlistMenu(pid, x, y) {
   showMenu(x, y, [
     { icon: 'play', label: 'Play', action: () => startPlayback(p.songs, 0) },
     { icon: 'queue', label: 'Add to queue', action: () => { p.songs.forEach(i => ready(S.byId[i]) && Player.enqueue(i)); toast('Added to queue', { sub: p.name }); } },
+    { icon: 'download', label: 'Download playlist (ZIP)', action: () => downloadPlaylist(pid) },
     { icon: 'edit', label: 'Rename…', action: async () => { const n = await promptModal('Rename playlist', 'Name', p.name); if (n) { await api.patchPl(pid, { name: n }); refresh(true); } } },
     p.hidden ? { icon: 'eye', label: 'Show on Home', action: async () => { await api.patchPl(pid, { hidden: false }); toast('Showing on Home again', { sub: p.name }); refresh(true); } }
              : { icon: 'eyeOff', label: 'Hide from Home', action: async () => { await api.patchPl(pid, { hidden: true }); toast('Playlist hidden from Home', { sub: `${p.name} is still in the sidebar` }); refresh(true); } },
@@ -526,6 +596,19 @@ function playlistMenu(pid, x, y) {
       await api.delPl(pid); if (S.route.arg === pid) location.hash = '#/'; toast('Playlist deleted'); refresh(true);
     } },
   ]);
+}
+async function setPinned(id, pinned) {
+  const s = S.byId[id]; if (!s) return;
+  await api.patchSong(id, { pinned });
+  toast(pinned ? 'Pinned to Speed dial' : 'Unpinned', { img: thumb(s), sub: s.title });
+  refresh(true);
+}
+function downloadPlaylist(pid) {
+  const p = S.playlists.find(p => p.id === pid); if (!p) return;
+  const n = p.songs.filter(id => ready(S.byId[id])).length;
+  if (!n) return toast('Nothing to download yet', { error: true, sub: 'This playlist has no downloaded songs' });
+  const a = document.createElement('a'); a.href = `/api/playlists/${pid}/download`; a.click();
+  toast('Preparing your download…', { sub: `${p.name} · ${n} song${n === 1 ? '' : 's'} as a ZIP` });
 }
 async function setHidden(id, hidden) {
   const s = S.byId[id]; if (!s) return;
@@ -942,10 +1025,81 @@ function setShakes(v) {
 $('#shakeToggle').onclick = () => { setShakes(!shake.on); toast(shake.on ? 'Aggressive shakes ON 💥' : 'Aggressive shakes off', { sub: shake.on ? 'The artwork moves with the music' : '' }); };
 setShakes(shake.on);
 
+/* ---------------- mini player ---------------- */
+const nativeApi = () => window.pywebview && window.pywebview.api;
+window.MuGoRemote = {
+  state() {
+    const s = S.byId[Player.current]; if (!s) return null;
+    return { id: s.id, title: s.title, artist: s.artist || '', thumb: s.thumb ? location.origin + thumb(s) : '',
+      playing: !audio.paused, t: audio.currentTime || 0, d: audio.duration || s.duration || 0, liked: !!s.liked,
+      dyn: getComputedStyle(document.documentElement).getPropertyValue('--dyn').trim() };
+  },
+  cmd(c) {
+    if (c === 'toggle') Player.toggle();
+    else if (c === 'next') Player.next();
+    else if (c === 'prev') Player.prev();
+    else if (c === 'like' && Player.current) toggleLike(Player.current);
+    else if (c.startsWith('seek:') && audio.duration) audio.currentTime = Math.max(0, Math.min(1, +c.slice(5))) * audio.duration;
+  },
+  miniEnabled: () => store.get('miniPlayer', true),
+};
+// the desktop app shows the mini player when MuGo is minimised or you switch to another app
+let pickingFile = false;
+const goneAway = away => { const n = nativeApi(); if (n && !pickingFile) n.background(away, !!Player.current, store.get('miniPlayer', true)); };
+window.addEventListener('blur', () => goneAway(true));
+window.addEventListener('focus', () => { pickingFile = false; goneAway(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) goneAway(true); });
+let pipWin = null;
+async function openMini() {
+  const n = nativeApi();
+  if (n) return n.mini_show();
+  if (!('documentPictureInPicture' in window)) return toast('Your browser has no pop-out player', { error: true, sub: 'The MuGo app (MuGo-Setup.exe) has a mini player built in' });
+  if (pipWin) return pipWin.focus();
+  pipWin = await documentPictureInPicture.requestWindow({ width: 384, height: 96 });
+  const link = pipWin.document.createElement('link'); link.rel = 'stylesheet'; link.href = location.origin + '/static/mini.css';
+  pipWin.document.head.appendChild(link);
+  const m = MiniPlayer.mount(pipWin.document, {
+    state: async () => MuGoRemote.state(),
+    cmd: async c => { MuGoRemote.cmd(c); return MuGoRemote.state(); },
+    close: () => pipWin.close(),
+    open: () => { window.focus(); pipWin.close(); },
+  });
+  pipWin.addEventListener('pagehide', () => { m.stop(); pipWin = null; });
+}
+$('#pMini').onclick = openMini;
+
+/* ---------------- settings ---------------- */
+const fmtBytes = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.round(b / 1e3) + ' KB';
+async function openSettings() {
+  let info = null; try { info = await req('GET', '/api/storage'); } catch {}
+  const row = (title, sub, ctl) => `<div class="opt-row"><div><b>${title}</b><small>${sub}</small></div>${ctl}</div>`;
+  const toggle = (k, on) => `<button class="switch-btn ${on ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${on}"><i></i></button>`;
+  modalEl.innerHTML = `<div class="modal settings"><h3>Settings</h3><p>MuGo keeps everything on this computer.</p>
+    ${row('Mini player', 'Show a small player when MuGo is minimised, in the background or closed to the tray', toggle('miniPlayer', store.get('miniPlayer', true)))}
+    ${row('Aggressive shakes', 'Artwork shakes on the beat in full-screen Now Playing', toggle('shakes', shake.on))}
+    <h4 class="set-h">Storage</h4>
+    ${info ? row('Your library', `${info.songs} songs · music ${fmtBytes(info.audio)} · covers ${fmtBytes(info.thumbs)} · temporary files ${fmtBytes(info.cache)}`,
+      `<button class="btn" data-set="clean">${icon('trash')}<span>Clean up</span></button>`) : ''}
+    ${row('Library folder', esc(info?.path || ''), `<button class="btn" data-set="folder">${icon('folder')}<span>Open</span></button>`)}
+    <div class="modal-actions"><button class="btn primary" data-x>Done</button></div></div>`;
+  modalEl.hidden = false;
+  modalEl.onclick = async e => {
+    const b = e.target.closest('[data-set], [data-x]');
+    if (e.target === modalEl || b?.hasAttribute('data-x')) { modalEl.hidden = true; return; }
+    if (!b) return;
+    const k = b.dataset.set;
+    if (k === 'miniPlayer') { const v = !store.get('miniPlayer', true); store.set('miniPlayer', v); b.classList.toggle('on', v); toast(v ? 'Mini player on' : 'Mini player off'); }
+    if (k === 'shakes') { setShakes(!shake.on); b.classList.toggle('on', shake.on); }
+    if (k === 'clean') { const r = await req('POST', '/api/storage/clean'); toast('Cleaned up', { sub: `Temporary files: ${fmtBytes(r.cache)}` }); openSettings(); }
+    if (k === 'folder') req('POST', '/api/storage/open').catch(() => toast('Could not open the folder', { error: true }));
+  };
+}
+$('#settingsBtn').onclick = openSettings;
+
 /* ---------------- custom cover images ---------------- */
 const coverInput = $('#coverInput');
 let coverFor = null;
-function pickCover(id) { coverFor = id; coverInput.value = ''; coverInput.click(); }
+function pickCover(id) { coverFor = id; coverInput.value = ''; pickingFile = true; coverInput.click(); }
 coverInput.onchange = () => { if (coverFor && coverInput.files[0]) uploadCover(coverFor, coverInput.files[0]); };
 async function uploadCover(id, file) {
   if (!file.type.startsWith('image/')) return toast('Please choose an image file', { error: true });

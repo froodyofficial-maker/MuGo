@@ -40,12 +40,15 @@ jobs:
         run: |
           $ProgressPreference = 'SilentlyContinue'
           New-Item -ItemType Directory -Force bin, tmp | Out-Null
-          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip -OutFile tmp/ffmpeg.zip
+          # "shared" build: ffmpeg + ffprobe share one set of DLLs instead of two ~140 MB static copies
+          Invoke-WebRequest https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip -OutFile tmp/ffmpeg.zip
           Expand-Archive tmp/ffmpeg.zip tmp/ffmpeg
-          Get-ChildItem tmp/ffmpeg -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination bin
+          $fbin = (Get-ChildItem tmp/ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          Get-ChildItem $fbin | Where-Object { $_.Name -in 'ffmpeg.exe', 'ffprobe.exe' -or $_.Extension -eq '.dll' } | Copy-Item -Destination bin
           Invoke-WebRequest https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip -OutFile tmp/deno.zip
           Expand-Archive tmp/deno.zip bin
           Get-ChildItem bin | Format-Table Name, Length
+          "bin total: {0:N0} MB" -f ((Get-ChildItem bin | Measure-Object Length -Sum).Sum / 1MB)
           $f = & bin\ffmpeg.exe -hide_banner -filters
           foreach ($need in 'rubberband', 'afir', 'atempo') { if (-not ($f | Select-String " $need ")) { throw "bundled ffmpeg is missing $need" } }
           if (-not ((& bin\ffmpeg.exe -hide_banner -buildconf) | Select-String 'libsoxr')) { throw 'bundled ffmpeg is missing soxr' }
@@ -58,8 +61,10 @@ jobs:
           --add-data "mugo/static;mugo/static"
           --add-data "packaging/mugo.ico;packaging"
           --add-data "bin;bin"
-          --collect-all yt_dlp --collect-all yt_dlp_ejs
-          --hidden-import mugo.server --hidden-import pystray._win32
+          --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all webview
+          --hidden-import mugo.server --hidden-import mugo.native --hidden-import pystray._win32 --hidden-import clr
+          --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module test
+          --exclude-module lib2to3 --exclude-module pip --exclude-module setuptools
           packaging/launcher.py
 
       - name: Smoke test the packaged app
@@ -92,6 +97,27 @@ jobs:
           Get-Content "$env:MUGO_HOME\mugo.log" -ErrorAction SilentlyContinue
           Stop-Process $p -Force
 
+      - name: Smoke test the desktop window + mini player
+        shell: pwsh
+        run: |
+          $env:MUGO_HOME = "$env:RUNNER_TEMP\mugo-native"
+          $p = Start-Process dist/MuGo/MuGo.exe -ArgumentList '--port', '7798' -PassThru
+          $log = "$env:MUGO_HOME\mugo.log"
+          foreach ($i in 1..30) { Start-Sleep 2; if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'native window loaded' -Quiet)) { break } }
+          Start-Sleep 4
+          Get-Content $log -ErrorAction SilentlyContinue
+          $native = (Test-Path $log) -and (Select-String -Path $log -Pattern 'native window loaded' -Quiet)
+          $mini = (Test-Path $log) -and (Select-String -Path $log -Pattern 'mini player loaded' -Quiet)
+          Write-Host "native window: $native · mini player: $mini"
+          # a second launch must bring the running window forward instead of starting another copy
+          $second = Start-Process dist/MuGo/MuGo.exe -ArgumentList '--port', '7798' -PassThru; Start-Sleep 6
+          Write-Host "second launch exited: $($second.HasExited)"
+          $mem = (Get-Process | Where-Object { $_.Name -in 'MuGo', 'msedgewebview2' } | Measure-Object WorkingSet64 -Sum).Sum / 1MB
+          "memory (MuGo + its WebView2 processes): {0:N0} MB" -f $mem
+          Stop-Process $p -Force -ErrorAction SilentlyContinue
+          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $native) { throw "the desktop window did not load" }
+
       - name: Build installer
         shell: pwsh
         run: |
@@ -99,6 +125,7 @@ jobs:
           $env:MUGO_VERSION = $env:RELEASE_TAG.TrimStart('v')
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\mugo.iss
           Compress-Archive dist/MuGo/* dist/MuGo-portable-win64.zip
+          "installed size: {0:N0} MB" -f ((Get-ChildItem dist/MuGo -Recurse | Measure-Object Length -Sum).Sum / 1MB)
           Get-ChildItem dist | Format-Table Name, Length
 
       - uses: actions/upload-artifact@v4

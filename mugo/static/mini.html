@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MuGo mini player</title>
+<link rel="stylesheet" href="/static/mini.css">
+</head>
+<body class="native">
+<script src="/static/icons.js"></script>
+<script src="/static/mini.js"></script>
+<script>
+  // native mini window: talk to the main MuGo window through pywebview's bridge
+  function start() {
+    const api = window.pywebview.api;
+    MiniPlayer.mount(document, {
+      state: () => api.np_state(),
+      cmd: c => api.np_cmd(c),
+      close: () => api.mini_close(),
+      open: () => api.open_main(),
+    });
+  }
+  if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);
+</script>
+</body>
+</html>

@@ -32,7 +32,7 @@
       <button class="icon-btn sm" id="newPlaylistBtn" title="New playlist"><i data-icon="plus"></i></button>
     </div>
     <div class="playlists" id="sidePlaylists"></div>
-    <div class="side-foot" id="sideFoot"></div>
+    <div class="side-foot"><span id="sideFoot"></span><button class="icon-btn sm" id="settingsBtn" title="Settings"><i data-icon="gear"></i></button></div>
   </aside>
 
   <!-- ============ MAIN ============ -->
@@ -77,6 +77,7 @@
       </div>
     </div>
     <div class="p-right">
+      <button class="icon-btn" id="pMini" title="Mini player"><i data-icon="pip"></i></button>
       <button class="icon-btn" id="pQueueBtn" title="Queue"><i data-icon="queue"></i></button>
       <button class="icon-btn" id="pMute" title="Mute (M)"><i data-icon="volume"></i></button>
       <div class="range vol" id="pVol"><div class="range-fill"></div><div class="range-thumb"></div></div>
@@ -132,6 +133,8 @@
 <script src="/static/app.js"></script>
 <script src="/static/spatial.js"></script>
 <script src="/static/effects.js"></script>
+<script src="/static/mini.js"></script>
+<script src="/static/cover.js"></script>
 <script src="/static/editor.js"></script>
 </body>
 </html>

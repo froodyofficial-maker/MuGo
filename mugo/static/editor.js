@@ -172,18 +172,90 @@ const Studio = (() => {
   }
   function unmount() { if (st) stop(); hqStop(); }
 
+  /** a short name for a version: its labels, or the "(…)" part of its title for older edits */
+  const verLabel = v => (v.tags || []).slice(0, 2).join(' · ') || (v.title.match(/\(([^()]+)\)\s*$/) || [])[1] || 'Edit';
+  function versionChips(s) {
+    const r = rootOf(s), fam = [r, ...S.songs.filter(x => x.id !== r.id && ready(x) && rootOf(x).id === r.id).sort((a, b) => a.added - b.added)];
+    if (fam.length < 2) return '';
+    return `<div class="ver-chips"><span class="sel-label">Versions</span>${fam.map(v => `<a class="chip ${v.id === s.id ? 'on' : ''}" href="#/editor/${v.id}" title="${esc(v.title)}">${v.id === r.id ? 'Original' : esc(verLabel(v))}</a>`).join('')}</div>`;
+  }
+  /* ---------------- song picker: originals with their edited versions grouped ---------------- */
+  const pick = { q: '', filter: 'all', sort: 'recent', ...store.get('studioPick', {}) };
+  function families() {
+    const fam = new Map();
+    for (const s of S.songs) {
+      if (!ready(s)) continue;
+      const r = rootOf(s);
+      if (!fam.has(r.id)) fam.set(r.id, { root: r, versions: [] });
+      if (s.id !== r.id) fam.get(r.id).versions.push(s);
+    }
+    for (const f of fam.values()) {
+      f.versions.sort((a, b) => b.added - a.added);
+      f.last = Math.max(f.root.added || 0, ...f.versions.map(v => v.added || 0));
+      f.plays = [f.root, ...f.versions].reduce((a, s) => a + (s.plays || 0), 0);
+    }
+    return [...fam.values()];
+  }
+  const tagChips = s => (s.tags || []).map(t => `<span class="vtag">${esc(t)}</span>`).join('');
   function renderPicker() {
-    const songs = S.songs.filter(ready);
+    const all = families();
     root.innerHTML = `
       <div class="hero"><div><h1>Studio<span class="g">.</span></h1>
-        <p>Trim intros, cut out parts, or slow down sections — then save it as a new song in your library.</p></div></div>
-      ${songs.length ? `<div class="section-head"><h2>Pick a song to edit</h2></div>
-        <div class="studio-pick stagger">${songs.map((s, i) => `
-          <a class="quick-item" style="--i:${Math.min(i, 24)}" href="#/editor/${s.id}">${artHTML(s)}
-            <div class="t">${esc(s.title)}<div class="s-sub">${esc(s.artist || '')} · ${fmt(s.duration)}</div></div>
-            <span class="play-btn grad" style="width:38px;height:38px">${icon('scissors')}</span></a>`).join('')}</div>`
+        <p>Pick a song to edit. Each original is listed with all the versions you've made of it.</p></div>
+        <div class="stats"><div class="stat"><b>${all.length}</b><span>songs</span></div><div class="stat"><b>${all.reduce((a, f) => a + f.versions.length, 0)}</b><span>edited versions</span></div></div></div>
+      ${all.length ? `<div class="pick-bar">
+          <div class="search pick-search">${icon('search')}<input data-p="q" placeholder="Search songs and versions" value="${esc(pick.q)}" spellcheck="false"></div>
+          <div class="seg-toggle" data-p="filter"><button data-v="all">All</button><button data-v="edited">Has versions</button><button data-v="originals">Originals only</button></div>
+          <div class="seg-toggle" data-p="sort"><button data-v="recent">Recent</button><button data-v="az">A–Z</button><button data-v="versions">Most versions</button><button data-v="played">Most played</button></div>
+        </div>
+        <div class="fams" data-p="list"></div>`
       : `<div class="empty"><div class="bubble">${icon('scissors')}</div><h3>No songs yet</h3><p>Add a song first — then come back to edit it.</p></div>`}`;
+    if (!all.length) return;
+    const list = () => {
+      const q = pick.q.trim().toLowerCase(), hit = s => !q || (s.title + ' ' + (s.artist || '') + ' ' + (s.tags || []).join(' ')).toLowerCase().includes(q);
+      let fams = all.filter(f => hit(f.root) || f.versions.some(hit));
+      if (pick.filter === 'edited') fams = fams.filter(f => f.versions.length);
+      fams.sort(pick.sort === 'az' ? (a, b) => a.root.title.localeCompare(b.root.title)
+        : pick.sort === 'versions' ? (a, b) => b.versions.length - a.versions.length || b.last - a.last
+        : pick.sort === 'played' ? (a, b) => b.plays - a.plays : (a, b) => b.last - a.last);
+      root.querySelector('[data-p="list"]').innerHTML = fams.length ? fams.map((f, i) => {
+        const r = f.root, vs = pick.filter === 'originals' ? [] : f.versions.filter(v => !q || hit(v) || hit(r));
+        return `<div class="fam" style="--i:${Math.min(i, 20)}">
+          <div class="fam-head" data-open="${r.id}">
+            <div class="fam-art">${artHTML(r)}${f.versions.length ? `<span class="fam-count">${f.versions.length + 1}</span>` : ''}</div>
+            <div class="fam-text"><div class="fam-title">${esc(r.title)}${r.source === 'edit' ? '<span class="tag edit">EDIT</span>' : ''}</div>
+              <div class="s-sub">${esc(r.artist || 'Unknown artist')} · ${fmt(r.duration)}${f.versions.length ? ` · ${f.versions.length} version${f.versions.length === 1 ? '' : 's'}` : ''}</div></div>
+            <button class="icon-btn" data-play="${r.id}" title="Play">${icon('play')}</button>
+            <button class="btn primary" data-open="${r.id}">${icon('scissors')}<span>Edit</span></button>
+          </div>
+          ${vs.length ? `<div class="fam-versions">${vs.map(v => `
+            <div class="ver" data-open="${v.id}">
+              <span class="ver-branch"></span>
+              <div class="s-art">${artHTML(v)}</div>
+              <div class="ver-text"><div class="s-title">${esc(v.title)}</div><div class="ver-tags">${tagChips(v) || `<span class="vtag">${esc(verLabel(v))}</span>`}<span class="s-sub">${fmt(v.duration)} · ${ago(v.added)}</span></div></div>
+              <button class="icon-btn" data-play="${v.id}" title="Play">${icon('play')}</button>
+              <button class="icon-btn" data-menu="${v.id}" title="More">${icon('more')}</button>
+              <button class="btn" data-open="${v.id}">${icon('scissors')}<span>Edit</span></button>
+            </div>`).join('')}</div>` : ''}
+        </div>`;
+      }).join('') : `<div class="empty"><div class="bubble">${icon('search')}</div><h3>No matches</h3><p>Try another word.</p></div>`;
+      root.querySelectorAll('[data-p="filter"] button, [data-p="sort"] button').forEach(b => b.classList.toggle('on', pick[b.parentElement.dataset.p] === b.dataset.v));
+      store.set('studioPick', { filter: pick.filter, sort: pick.sort });
+    };
+    list();
+    root.querySelector('[data-p="q"]').addEventListener('input', e => { pick.q = e.target.value; list(); });
+    root.querySelector('.hero').nextElementSibling.addEventListener('click', e => {
+      const b = e.target.closest('[data-p="filter"] button, [data-p="sort"] button');
+      if (b) { pick[b.parentElement.dataset.p] = b.dataset.v; list(); }
+    });
+    root.querySelector('[data-p="list"]').addEventListener('click', e => {
+      const play = e.target.closest('[data-play]'), menu = e.target.closest('[data-menu]'), open = e.target.closest('[data-open]');
+      if (play) { e.stopPropagation(); return Player.playList([play.dataset.play], 0); }
+      if (menu) { e.stopPropagation(); return songMenu(menu.dataset.menu, e.clientX, e.clientY); }
+      if (open) location.hash = '#/editor/' + open.dataset.open;
+    });
   }
+
 
   function renderShell() {
     const s = st.song;
@@ -191,7 +263,9 @@ const Studio = (() => {
     <div class="studio">
       <div class="st-top">
         ${s.thumb ? `<img src="${thumb(s)}" alt="">` : `<div class="noart">${icon('music')}</div>`}
-        <div class="grow"><div class="ch-kicker">Studio</div><div class="st-title">${esc(s.title)}</div><div class="st-sub">${esc(s.artist || '')} · original ${fmt(st.dur)}</div></div>
+        <div class="grow"><div class="ch-kicker">Studio</div><div class="st-title">${esc(s.title)}</div><div class="st-sub">${esc(s.artist || '')} · ${fmt(st.dur)}${editOf(s) ? ` · version of ${esc(editOf(s).title)}` : ''}</div>
+          ${versionChips(s)}</div>
+        <button class="btn" data-s="coverEdit" title="Edit this song's cover art">${icon('palette')}<span>Cover</span></button>
         <a class="btn" href="#/editor">${icon('music')}<span>Change song</span></a>
       </div>
 
@@ -834,6 +908,7 @@ const Studio = (() => {
       if (k === 'rep') { const r = b.getBoundingClientRect(); return showMenu(r.left, r.bottom + 6, [2, 3, 4, 1].map(n => ({ icon: n > 1 ? 'repeat' : 'close', label: n > 1 ? `Repeat ×${n}` : 'Play once (no repeat)', action: () => op('rep' + n) }))); }
       if (k === 'applySpeed') return op('speed');
       if (k === 'playSel' && st.sel) return startPreview(st.sel.a, st.sel.b);
+      if (k === 'coverEdit') return CoverEditor.open(st.id);
       if (k === 'fxReset') { st.fx = Effects.fresh(); root.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('on')); syncFx(); return toast('Effects reset'); }
       if (k === 'resetAll') return confirmModal('Start over?', 'All cuts and speed changes will be removed.', 'Start over').then(ok => ok && op('resetAll'));
       if (k === 'save') return save();
@@ -942,6 +1017,24 @@ const Studio = (() => {
     wrap.scrollLeft = tAnchor / st.dur * q('inner').clientWidth - anchorX;
   }
 
+  /** short labels describing what this edit does (shown in the Studio's version list) */
+  function editTags() {
+    const t = [], k = kept(), f = st.fx, preset = root.querySelector('[data-preset].on');
+    if (preset) t.push(preset.textContent.trim().toLowerCase());
+    if (k.some(s => s.speed < 1)) t.push(st.pitch === 'vinyl' ? 'slowed' : 'slower');
+    if (k.some(s => s.speed > 1)) t.push('sped up');
+    if (st.eightD !== 'off') t.push(st.sp.engine === 'binaural' ? '16D' : '8D');
+    if (st.reverb) t.push('reverb');
+    if (st.semitones) t.push(`${st.semitones > 0 ? '+' : ''}${st.semitones} st`);
+    if (st.warm) t.push('warm');
+    if (st.segs.some(s => s.cut)) t.push('trimmed');
+    if (st.segs.some(s => s.rev)) t.push('reversed');
+    if ((f.vocals || 0) > .5) t.push('karaoke');
+    if (f.lofi) t.push('lo-fi');
+    if (f.eq.some(v => v)) t.push(f.eq[0] >= 6 ? 'bass boost' : 'EQ');
+    for (const [key, label] of [['echo', 'echo'], ['chorus', 'chorus'], ['flanger', 'flanger'], ['phaser', 'phaser'], ['drive', 'drive'], ['crush', 'bitcrush'], ['radio', 'radio']]) if (f[key]) t.push(label);
+    return [...new Set(t)].slice(0, 6);
+  }
   async function save() {
     const segs = kept().map(s => ({ start: +s.start.toFixed(3), end: +s.end.toFixed(3), speed: s.speed, d8: !!s.d8, rev: !!s.rev, mute: !!s.mute, rep: s.rep || 1 }));
     if (!segs.length) return toast('Everything is cut — nothing to save', { error: true });
@@ -954,12 +1047,12 @@ const Studio = (() => {
         btn.innerHTML = `<span class="mini-bar indet" style="width:60px"><div></div></span><span>Saving…</span>`;
         const fd = new FormData();
         fd.append('audio', Spatial.encodeWav(out), 'edit.wav'); fd.append('source', st.id); fd.append('title', title);
-        fd.append('loud', st.fx.loud); fd.append('gain', st.fx.gain);
+        fd.append('loud', st.fx.loud); fd.append('gain', st.fx.gain); fd.append('tags', JSON.stringify(editTags()));
         const r = await fetch('/api/edit/upload', { method: 'POST', body: fd });
         const song = await r.json(); if (!r.ok) throw new Error(song.error || 'Saving failed');
         toast('Saved to your library 🎧', { img: thumb(st.song), sub: song.title });
       } else {
-        const song = await api.edit({ ...renderOpts(), segments: segs, title });
+        const song = await api.edit({ ...renderOpts(), segments: segs, title, tags: editTags() });
         toast('Rendering your edit…', { img: thumb(st.song), sub: song.title });
       }
       refresh(true);

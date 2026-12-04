@@ -12,11 +12,18 @@ It also has a **Studio** for trimming songs, cutting out parts and slowing down 
 Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader are built in, and you don't need Python.
 
 - If Windows says **"Windows protected your PC"**, click **More info → Run anyway**. It shows up because the app isn't code-signed.
-- MuGo opens in its own window and keeps running in the **system tray** (bottom-right, near the clock). Right-click the tray icon to **Open** or **Quit**.
+- MuGo is a real desktop app: its own window (Windows' built-in WebView2, no browser tab), remembered size and position, and a **system tray** icon. Closing the window keeps the music playing in the tray; right-click the tray icon to **Open** or **Quit**.
+- A **mini player** (cover, title, previous/play/next, progress) pops up in the corner when you minimise MuGo or switch to another app. Close it with ×, or turn it off in ⚙ Settings.
 - Your music is saved in `%USERPROFILE%\MuGo`. Uninstalling MuGo doesn't delete it.
 - The downloader updates itself automatically, so it keeps working when YouTube changes things.
 
 ## Features
+
+- **Speed dial** on Home: nine picks based on what you listen to most. It weighs how often you play each song, likes, artists you play a lot, songs in playlists with your favourites, and what you usually play at this time of day. Right-click a song to **pin** it.
+- **Playlists from YouTube:** paste a playlist link and MuGo downloads every song *and* creates a matching playlist. Any playlist can be **downloaded as a ZIP** (numbered tracks + an .m3u8 list).
+- **Cover art editor:** brightness, contrast, saturation, hue, warmth, tint, blur, vignette, grain, zoom/position, a text label and looks (Vivid, Moody, Mono, Vaporwave, Night…). It always starts from the original art, which you can restore anytime.
+- **Studio organisation:** songs are grouped by original, with every edited version listed underneath and labelled (16D, slowed, reverb, lo-fi…). Search, filter and sort them, and jump between versions inside the Studio.
+- **Light on your computer:** a smaller ffmpeg build, unused parts left out, temporary render files cleaned up automatically, and smaller thumbnails. ⚙ Settings shows how much space your library uses and has a *Clean up* button.
 
 - **Paste to add.** Use the top bar, press `Ctrl/⌘+V` anywhere on the page, or drag a link onto the window. Videos, Shorts, `music.youtube.com` links and whole playlists all work.
 - **Background downloads** with live progress rings. If you close the app mid-download, it resumes the next time you start it.

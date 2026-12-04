@@ -140,6 +140,21 @@ def enqueue_video(vid: str, title: str | None = None) -> dict:
     return song
 
 
+def shrink_thumb(path: Path, max_w: int = 720) -> None:
+    """Keep covers small on disk (and in memory): YouTube's 1280-wide art → 720 wide, ~3× smaller."""
+    tmp = path.with_suffix(".small.jpg")
+    try:
+        r = subprocess.run(["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(path), "-frames:v", "1",
+                            "-vf", f"scale='min({max_w},iw)':-2", "-q:v", "4", str(tmp)],
+                           capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.returncode == 0 and tmp.exists() and tmp.stat().st_size < path.stat().st_size:
+            os.replace(tmp, path)
+    except Exception:
+        pass
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def fetch_thumb(vid: str, url: str | None = None) -> bool:
     candidates = [url] if url else []
     candidates += [
@@ -155,6 +170,7 @@ def fetch_thumb(vid: str, url: str | None = None) -> bool:
                 data = r.read()
             if len(data) > 2000:
                 (THUMB_DIR / f"{vid}.jpg").write_bytes(data)
+                shrink_thumb(THUMB_DIR / f"{vid}.jpg")
                 return True
         except Exception:
             continue
@@ -288,10 +304,24 @@ def resolve_playlist(url: str):
     try:
         with yt_dlp.YoutubeDL({**ydl_base_opts(), "extract_flat": True}) as ydl:
             info = ydl.extract_info(url, download=False)
+        ids = []
         for e in info.get("entries") or []:
             vid = e.get("id")
-            if vid and len(vid) == 11:
+            if vid and len(vid) == 11 and vid not in ids:
                 enqueue_video(vid, e.get("title"))
+                ids.append(vid)
+        if not ids:
+            return
+        list_id = (PLAYLIST_RE.search(url) or [None, None])[1]
+        name = (info.get("title") or "YouTube playlist").strip()[:80]
+        with lib.lock:   # mirror it as a MuGo playlist (re-importing the same list adds what's new)
+            pl = next((p for p in lib.playlists if list_id and p.get("ytList") == list_id), None)
+            if pl is None:
+                pl = {"id": uuid.uuid4().hex[:10], "name": name, "songs": [], "created": now(), "ytList": list_id}
+                lib.playlists.append(pl)
+            pl["songs"] += [v for v in ids if v not in pl["songs"]]
+            lib.save()
+        print(f"[MuGo] imported playlist “{name}” ({len(ids)} songs)")
     except Exception as e:
         print(f"[MuGo] playlist failed: {e}")
 
@@ -308,10 +338,14 @@ def worker():
 
 
 def autosave():
+    n = 0
     while True:
         time.sleep(3)
+        n += 1
         try:
             lib.flush_if_dirty()
+            if n % 100 == 0:      # every ~5 minutes
+                cleanup_cache()
         except Exception as e:
             print(f"[MuGo] autosave failed: {e}")
 
@@ -816,7 +850,7 @@ def update_song(sid):
     body = request.json or {}
     with lib.lock:
         song = lib.songs.get(sid) or abort(404)
-        for k in ("title", "artist", "liked", "hidden"):
+        for k in ("title", "artist", "liked", "hidden", "pinned"):
             if k in body:
                 song[k] = body[k]
         lib.save()
@@ -828,6 +862,10 @@ def played(sid):
     song = lib.songs.get(sid) or abort(404)
     song["plays"] = song.get("plays", 0) + 1
     song["lastPlayed"] = now()
+    # when you listen (hour of day) feeds the Speed dial recommendations
+    hours = song.get("hours") if isinstance(song.get("hours"), list) and len(song.get("hours")) == 24 else [0] * 24
+    hours[time.localtime().tm_hour] += 1
+    song["hours"] = hours
     lib.mark_dirty()
     return jsonify(ok=True)
 
@@ -859,6 +897,9 @@ def upload_thumb(sid):
     if not data.startswith(IMAGE_MAGIC) and b"ftypavif" not in data[:32] and b"ftypheic" not in data[:32]:
         return jsonify({"error": "That file isn't an image MuGo can use (try JPG, PNG or WebP)"}), 400
     out = THUMB_DIR / f"{sid}.jpg"
+    orig = THUMB_DIR / f"{sid}.orig.jpg"
+    if out.exists() and not orig.exists():
+        shutil.copy(out, orig)          # remember the original art the first time it's replaced
     tmp = THUMB_DIR / f"{sid}.upload"
     tmp.write_bytes(data)
     try:
@@ -886,7 +927,11 @@ def reset_thumb(sid):
     """Go back to the original YouTube artwork."""
     song = lib.songs.get(sid) or abort(404)
     path = THUMB_DIR / f"{sid}.jpg"
-    if song["source"] == "youtube":
+    orig = THUMB_DIR / f"{sid}.orig.jpg"
+    if orig.exists():
+        os.replace(orig, path)
+        song["thumb"] = True
+    elif song["source"] == "youtube":
         song["thumb"] = fetch_thumb(sid) or (path.exists() and not song.get("customThumb"))
     else:
         parent = THUMB_DIR / f"{song.get('parent')}.jpg"
@@ -913,6 +958,7 @@ def delete_song(sid):
     if song.get("file"):
         (AUDIO_DIR / song["file"]).unlink(missing_ok=True)
     (THUMB_DIR / f"{sid}.jpg").unlink(missing_ok=True)
+    (THUMB_DIR / f"{sid}.orig.jpg").unlink(missing_ok=True)
     return jsonify(ok=True)
 
 
@@ -932,6 +978,8 @@ def audio(sid):
 @app.get("/media/thumb/<sid>")
 def thumb(sid):
     path = THUMB_DIR / f"{sid}.jpg"
+    if request.args.get("orig") and (THUMB_DIR / f"{sid}.orig.jpg").exists():
+        path = THUMB_DIR / f"{sid}.orig.jpg"     # the cover editor always starts from the original art
     if not path.exists():
         abort(404)
     resp = send_file(path, conditional=True)
@@ -974,6 +1022,65 @@ def update_playlist(pid):
     return jsonify(pl)
 
 
+@app.get("/api/playlists/<pid>/download")
+def download_playlist(pid):
+    """All the playlist's songs as one ZIP (numbered, in playlist order) plus an .m3u8 list."""
+    import zipfile
+    pl = lib.playlist(pid) or abort(404)
+    songs = [lib.songs[s] for s in pl["songs"] if s in lib.songs and lib.songs[s].get("file")
+             and (AUDIO_DIR / lib.songs[s]["file"]).exists()]
+    if not songs:
+        return jsonify({"error": "This playlist has no downloaded songs yet"}), 400
+    safe = lambda t: re.sub(r'[\\/:*?"<>|]+', "", t).strip()[:100] or "song"
+    cache = DATA_DIR / "cache"
+    cache.mkdir(exist_ok=True)
+    out = cache / f"playlist-{pid}-{int(now())}.zip"
+    width = max(2, len(str(len(songs))))
+    m3u = ["#EXTM3U"]
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:   # audio is already compressed
+        for i, s in enumerate(songs, 1):
+            name = f"{str(i).zfill(width)} - {safe(s['title'])}{Path(s['file']).suffix}"
+            z.write(AUDIO_DIR / s["file"], name)
+            m3u += [f"#EXTINF:{int(s.get('duration') or 0)},{s.get('artist') or ''} - {s['title']}", name]
+        z.writestr(f"{safe(pl['name'])}.m3u8", "\n".join(m3u) + "\n")
+    return send_file(out, as_attachment=True, download_name=f"{safe(pl['name'])}.zip")
+
+
+def cleanup_cache(max_age: float = 600) -> None:
+    """Temporary renders and ZIPs can be large (a Hi-Fi preview WAV is ~85 MB): delete old ones."""
+    cache = DATA_DIR / "cache"
+    if not cache.exists():
+        return
+    for f in cache.iterdir():
+        try:
+            if f.is_file() and now() - f.stat().st_mtime > max_age:
+                f.unlink()
+        except OSError:
+            pass   # still being sent / in use: next round
+
+
+@app.get("/api/storage")
+def storage():
+    size = lambda d: sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.exists() else 0
+    return jsonify(audio=size(AUDIO_DIR), thumbs=size(THUMB_DIR), cache=size(DATA_DIR / "cache"),
+                   songs=len(lib.songs), path=str(DATA_DIR))
+
+
+@app.post("/api/storage/open")
+def storage_open():
+    open_folder(DATA_DIR)
+    return jsonify(ok=True)
+
+
+@app.post("/api/storage/clean")
+def storage_clean():
+    cleanup_cache(0)
+    for f in AUDIO_DIR.glob("*"):   # leftovers from interrupted downloads / renders
+        if f.suffix in (".part", ".ytdl", ".wav") or ".lossless" in f.name or ".upload" in f.name:
+            f.unlink(missing_ok=True)
+    return storage()
+
+
 @app.delete("/api/playlists/<pid>")
 def delete_playlist(pid):
     with lib.lock:
@@ -996,7 +1103,7 @@ def edit():
     song = new_song(new_id, src["url"], (body.get("title") or f"{src['title']} (edit)")[:120])
     song.update(
         artist=src.get("artist", ""), source="edit", parent=src["id"], status="processing",
-        thumb=src.get("thumb", False),
+        thumb=src.get("thumb", False), tags=clean_tags(body.get("tags")),
     )
     if src.get("thumb"):
         shutil.copy(THUMB_DIR / f"{src['id']}.jpg", THUMB_DIR / f"{new_id}.jpg")
@@ -1057,14 +1164,22 @@ def edit_upload():
     finally:
         tmp.unlink(missing_ok=True)
     song = new_song(new_id, src["url"], title)
+    try:
+        tags = json.loads(request.form.get("tags") or "[]")
+    except ValueError:
+        tags = []
     song.update(artist=src.get("artist", ""), source="edit", parent=src["id"], status="ready", progress=100,
-                file=out.name, duration=round(duration, 2), thumb=src.get("thumb", False))
+                file=out.name, duration=round(duration, 2), thumb=src.get("thumb", False), tags=clean_tags(tags))
     if src.get("thumb"):
         shutil.copy(THUMB_DIR / f"{src['id']}.jpg", THUMB_DIR / f"{new_id}.jpg")
     with lib.lock:
         lib.songs[new_id] = song
         lib.save()
     return jsonify(song)
+
+
+def clean_tags(tags) -> list:
+    return [str(t)[:24] for t in (tags if isinstance(tags, list) else [])][:10]
 
 
 def edit_opts(body: dict) -> dict:
@@ -1116,6 +1231,38 @@ def preview_file():
 
 
 # --------------------------------------------------------------------------
+NATIVE = None   # the desktop window (mugo/native.py) when running as an app
+
+
+@app.post("/api/app/show")
+def app_show():
+    """A second launch asks the running MuGo to bring its window forward."""
+    if NATIVE is not None:
+        NATIVE.show_main()
+        return jsonify(native=True)
+    return jsonify(native=False)
+
+
+def ask_running_to_show(port: int) -> bool:
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/app/show", data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return bool(json.load(r).get("native"))
+    except Exception:
+        return False
+
+
+def wait_until_up(port: int, timeout: float = 8.0) -> None:
+    t = time.time()
+    while time.time() - t < timeout:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1):
+                return
+        except Exception:
+            time.sleep(0.1)
+
+
 def already_running(port: int) -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=2) as r:
@@ -1158,7 +1305,9 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--browser-tab", action="store_true", help="open a normal browser tab, not an app window")
     ap.add_argument("--tray", action="store_true", help="run from a system-tray icon")
+    ap.add_argument("--native", action="store_true", help="open as a desktop app window (default for the .exe)")
     args = ap.parse_args()
+    global NATIVE
 
     windowed = sys.stdout is None or sys.stderr is None
     if windowed:  # windowed .exe has no console: log to a file instead
@@ -1172,7 +1321,7 @@ def main():
     # double-clicked again while already running: just show the window
     if already_running(args.port):
         print("[MuGo] already running — opening it")
-        if not args.no_browser:
+        if not args.no_browser and not ask_running_to_show(args.port):
             opener()
         return
 
@@ -1191,6 +1340,7 @@ def main():
         elif s["source"] == "edit" and s["status"] == "processing":
             s.update(status="error", error="Render was interrupted — open it in the editor again")
     lib.save()
+    cleanup_cache(0)   # leftovers from last time
 
     threading.Thread(target=update_ytdlp, daemon=True).start()
     for _ in range(2):
@@ -1199,12 +1349,48 @@ def main():
 
     print(f"\n  ♪ MuGo is running →  {url}\n  Library folder: {DATA_DIR}\n"
           f"  Keep this window open while you listen. Close it to quit MuGo.\n")
-    if not args.no_browser:
-        threading.Timer(1.0, opener).start()
 
     import logging
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
     serve = lambda: app.run(host=args.host, port=args.port, threaded=True, debug=False)
+
+    # ---- desktop app (native window + mini player); falls back to the browser window
+    if (windowed or args.native) and not args.browser_tab and not args.no_browser:
+        try:
+            from mugo.native import NativeApp
+            NATIVE = NativeApp(url, DATA_DIR)
+        except Exception as e:
+            print(f"[MuGo] native window unavailable ({e}); using a browser window instead")
+            NATIVE = None
+    if NATIVE is not None:
+        threading.Thread(target=serve, daemon=True).start()
+        wait_until_up(args.port)
+        quit_event = threading.Event()
+        native_app = NATIVE
+
+        def on_quit():
+            quit_event.set()
+            native_app.quit()
+
+        def show():
+            (NATIVE.show_main if NATIVE is not None else opener)()
+
+        if args.tray or windowed:
+            threading.Thread(target=_tray_safe, args=(show, on_quit), daemon=True).start()
+        try:
+            NATIVE.run()            # blocks until "Quit MuGo"
+            lib.save()
+            return
+        except Exception as e:      # e.g. WebView2 missing: carry on with the browser window
+            print(f"[MuGo] native window failed ({e}); using a browser window instead")
+            NATIVE = None
+            opener()
+            quit_event.wait()          # the tray thread / server keep running until "Quit MuGo"
+            lib.save()
+            return
+
+    if not args.no_browser:
+        threading.Timer(1.0, opener).start()
     if args.tray or windowed:
         return run_with_tray(serve, opener)
     serve()
@@ -1221,7 +1407,14 @@ def run_with_tray(serve, opener):
         server.join()
 
 
-def _tray_loop(opener):
+def _tray_safe(opener, on_quit):
+    try:
+        _tray_loop(opener, on_quit)
+    except Exception as e:
+        print(f"[MuGo] tray unavailable ({e})")
+
+
+def _tray_loop(opener, on_quit=None):
     import pystray
     from PIL import Image
 
@@ -1235,6 +1428,8 @@ def _tray_loop(opener):
             lib.save()
         finally:
             icon.stop()
+            if on_quit:
+                on_quit()
 
     menu = pystray.Menu(
         pystray.MenuItem("Open MuGo", lambda *_: opener(), default=True),
