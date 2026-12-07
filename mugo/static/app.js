@@ -810,7 +810,7 @@ function syncPlayState() {
   $$('#pPlay, .np [data-act="play"]').forEach(b => b.innerHTML = icon(playing ? 'pause' : 'play'));
   document.body.classList.toggle('paused', !playing);
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
-  document.title = playing && Player.current ? `${S.byId[Player.current]?.title} · MuGo` : 'MuGo';
+  if (!nativeApi()) document.title = playing && Player.current ? `${S.byId[Player.current]?.title} · MuGo` : 'MuGo';
   markPlaying();
 }
 let lastSave = 0;
@@ -839,6 +839,7 @@ function updatePlayerMeta(changed) {
   $('.np-title').textContent = s.title; $('.np-artist').textContent = s.artist || 'Unknown artist';
   if (s.thumb) { $('.np-art').src = thumb(s); $('.np-bg img').src = thumb(s); }
   if (changed) {
+    pushStatus();
     if (s.thumb) extractColor(thumb(s)); else setDyn([167, 139, 250], [244, 114, 182]);
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist || '', album: 'MuGo',
@@ -1043,12 +1044,12 @@ window.MuGoRemote = {
   },
   miniEnabled: () => store.get('miniPlayer', true),
 };
-// the desktop app shows the mini player when MuGo is minimised or you switch to another app
+// The desktop app itself watches which window is in front and shows the mini player when you're
+// away; the page only tells it whether a song is loaded and whether the mini player is wanted.
 let pickingFile = false;
-const goneAway = away => { const n = nativeApi(); if (n && !pickingFile) n.background(away, !!Player.current, store.get('miniPlayer', true)); };
-window.addEventListener('blur', () => goneAway(true));
-window.addEventListener('focus', () => { pickingFile = false; goneAway(false); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) goneAway(true); });
+function pushStatus() { const n = nativeApi(); if (n) n.status(!!Player.current, store.get('miniPlayer', true)); }
+window.addEventListener('pywebviewready', pushStatus);
+setInterval(pushStatus, 4000);
 let pipWin = null;
 async function openMini() {
   const n = nativeApi();
@@ -1088,7 +1089,7 @@ async function openSettings() {
     if (e.target === modalEl || b?.hasAttribute('data-x')) { modalEl.hidden = true; return; }
     if (!b) return;
     const k = b.dataset.set;
-    if (k === 'miniPlayer') { const v = !store.get('miniPlayer', true); store.set('miniPlayer', v); b.classList.toggle('on', v); toast(v ? 'Mini player on' : 'Mini player off'); }
+    if (k === 'miniPlayer') { const v = !store.get('miniPlayer', true); store.set('miniPlayer', v); b.classList.toggle('on', v); pushStatus(); toast(v ? 'Mini player on' : 'Mini player off'); }
     if (k === 'shakes') { setShakes(!shake.on); b.classList.toggle('on', shake.on); }
     if (k === 'clean') { const r = await req('POST', '/api/storage/clean'); toast('Cleaned up', { sub: `Temporary files: ${fmtBytes(r.cache)}` }); openSettings(); }
     if (k === 'folder') req('POST', '/api/storage/open').catch(() => toast('Could not open the folder', { error: true }));

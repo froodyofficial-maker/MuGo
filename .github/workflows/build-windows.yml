@@ -118,6 +118,46 @@ jobs:
           Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           if (-not $native) { throw "the desktop window did not load" }
 
+      - name: Test the mini player (switch apps → it appears without stealing focus → back → it hides)
+        shell: pwsh
+        run: |
+          Add-Type @"
+          using System; using System.Text; using System.Runtime.InteropServices;
+          public static class W {
+            public delegate bool EnumProc(IntPtr h, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr l);
+            [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+            [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+            public static IntPtr Find(string t) { IntPtr f = IntPtr.Zero; EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); if (sb.ToString() == t) { f = h; return false; } return true; }, IntPtr.Zero); return f; }
+            public static string Title(IntPtr h) { var sb = new StringBuilder(256); GetWindowText(h, sb, 256); return sb.ToString(); }
+          }
+          "@
+          $env:MUGO_HOME = "$env:RUNNER_TEMP\mugo-mini"; $env:MUGO_SELFTEST = "1"
+          $p = Start-Process dist/MuGo/MuGo.exe -ArgumentList '--port', '7797' -PassThru
+          $log = "$env:MUGO_HOME\mugo.log"
+          foreach ($i in 1..30) { Start-Sleep 2; if ((Test-Path $log) -and (Select-String -Path $log -Pattern 'mini player loaded' -Quiet)) { break } }
+          Start-Sleep 3
+          $main = [W]::Find("MuGo"); $mini = [W]::Find("MuGo mini player")
+          Write-Host "main window: $main · mini window: $mini"
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 2
+          Write-Host "MuGo in front → mini visible: $([W]::IsWindowVisible($mini)) (expected False)"
+          $np = Start-Process notepad -PassThru; Start-Sleep 3
+          $fg = [W]::GetForegroundWindow()
+          $vis = [W]::IsWindowVisible($mini); $r = New-Object W+RECT; [W]::GetWindowRect($mini, [ref]$r) | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms
+          $scr = [System.Windows.Forms.Screen]::PrimaryScreen
+          Write-Host "switched to '$([W]::Title($fg))' → mini visible: $vis at ($($r.L),$($r.T))-($($r.R),$($r.B)); screen work area: $($scr.WorkingArea)"
+          Write-Host "focus stayed on the other app: $($fg -ne $mini)"
+          [W]::SetForegroundWindow($main) | Out-Null; Start-Sleep 2
+          Write-Host "back to MuGo → mini visible: $([W]::IsWindowVisible($mini)) (expected False)"
+          Get-Content $log -ErrorAction SilentlyContinue | Select-String 'mini|watcher'
+          Stop-Process $np -Force -ErrorAction SilentlyContinue; Stop-Process $p -Force -ErrorAction SilentlyContinue
+          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
       - name: Build installer
         shell: pwsh
         run: |

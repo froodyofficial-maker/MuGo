@@ -40,7 +40,6 @@ const MiniPlayer = (() => {
         $('.mini-artist').textContent = s.artist || '';
         for (const img of doc.querySelectorAll('.mini-art img, .mini-bg img')) { if (s.thumb) img.src = s.thumb; else img.removeAttribute('src'); }
         $('.mini-art').classList.toggle('noimg', !s.thumb);
-        doc.title = `${s.title} · MuGo`;
       }
       if (s.dyn && s.dyn !== last) { last = s.dyn; doc.documentElement.style.setProperty('--dyn', s.dyn); }
       if (s.playing !== playing) { playing = s.playing; $('.mini-play').innerHTML = icon(s.playing ? 'pause' : 'play'); $('#mini').classList.toggle('paused', !s.playing); }
