@@ -74,11 +74,16 @@ const api = (path, opt = {}) => {
   return fetch(u, { ...opt, signal: opt.signal || AbortSignal.timeout(opt.timeout || 8000) });
 };
 const mediaURL = (kind, id) => `${S.pc.base}/media/${kind}/${encodeURIComponent(id)}?t=${S.pc.code}`;
-async function hello(timeout = 3500) {
+/** talks to the PC: true when connected, otherwise false with S.why = 'code' | 'unreachable' | 'notmugo' */
+async function hello(timeout = 3500, { silent } = {}) {
   if (!S.pc) return false;
-  try { const r = await api('/api/sync/hello', { timeout }); if (r.status === 401) { S.online = false; toast('The pairing code changed on your PC. Pair again.', true); return false; }
-    const j = await r.json(); S.online = true; S.pc.name = j.name; ls.set('pc', S.pc); return true; }
-  catch { S.online = false; return false; }
+  S.why = '';
+  let r;
+  try { r = await api('/api/sync/hello', { timeout }); }
+  catch { S.online = false; S.why = 'unreachable'; return false; }
+  if (r.status === 401) { S.online = false; S.why = 'code'; if (!silent) toast('The pairing code doesn\'t match. Check the code in MuGo on your PC → Settings → Phone sync.', true); return false; }
+  try { const j = await r.json(); if (j.app !== 'MuGo') throw 0; S.online = true; S.pc.name = j.name; ls.set('pc', S.pc); return true; }
+  catch { S.online = false; S.why = 'notmugo'; return false; }
 }
 
 async function sync({ quiet } = {}) {
@@ -246,7 +251,14 @@ function viewSettings() {
         <li>Make sure this phone is on the same Wi-Fi.</li><li>Type the address and pairing code it shows:</li></ol>
       <label class="field"><span>PC address</span><input id="pAddr" inputmode="url" placeholder="192.168.1.20:7778" value="${pc ? esc(pc.base.replace(/^https?:\/\//, '')) : ''}" autocapitalize="off" autocorrect="off"></label>
       <label class="field"><span>Pairing code</span><input id="pCode" placeholder="ABCD-2345" autocapitalize="characters" autocorrect="off"></label>
-      <button class="pill big" data-act="pair">${icon('wifi')}Connect</button></div>
+      <button class="pill big" data-act="pair">${icon('wifi')}<span>Connect</span></button></div>
+    <details class="card help" id="help"><summary><h3>Can't connect?</h3></summary>
+      <ol class="steps">
+        <li>On the PC, look at <b>Settings → Phone sync</b>. If it says <b>Windows Firewall may block your phone</b>, click <b>Fix connection</b> and say Yes to Windows.</li>
+        <li>Put this phone on the <b>same Wi-Fi</b> as the PC: not mobile data, and not a guest network.</li>
+        <li>If the PC lists other addresses under “Also try”, type one of those instead.</li>
+        <li>Test the address: open <b>http://${pc ? esc(pc.base.replace(/^https?:\/\//, '')) : 'PC-ADDRESS:7778'}/m</b> in Chrome on this phone. If that page doesn't load either, the network is blocking it.</li>
+        <li>After a connection attempt, the PC's settings show whether the phone got through.</li></ol></details>
     <div class="card"><h3>On this phone</h3><div class="kv"><span>Songs</span><b>${S.have.size}</b></div><div class="kv"><span>Space used</span><b id="used">…</b></div>
       <p class="muted">Songs deleted on your PC are removed here on the next sync. What you listen to here counts towards your MuGo recaps.</p></div>`;
 }
@@ -310,9 +322,19 @@ async function pair() {
   if (!addr || code.length < 6) return toast('Type the PC address and the pairing code from MuGo on your PC', true);
   if (!/^https?:\/\//.test(addr)) addr = 'http://' + addr;
   if (!/:\d+$/.test(addr.replace(/\/+$/, ''))) addr += ':7778';
+  const prev = S.pc;
   S.pc = { base: addr.replace(/\/+$/, ''), code };
-  if (await hello(6000)) { ls.set('pc', S.pc); toast('Connected to ' + (S.pc.name || 'your PC') + ' 🎉'); render(); sync(); }
-  else toast('Couldn\'t connect. Check the address and code, that Phone sync is on, and that both are on the same Wi-Fi.', true);
+  const btn = $('[data-act="pair"]'); if (btn) { btn.disabled = true; btn.lastChild.textContent = 'Connecting…'; }
+  const ok = await hello(8000, { silent: true });
+  if (btn) { btn.disabled = false; btn.lastChild.textContent = 'Connect'; }
+  if (ok) { ls.set('pc', S.pc); toast('Connected to ' + (S.pc.name || 'your PC') + ' 🎉'); render(); sync(); return; }
+  const where = S.pc.base.replace(/^https?:\/\//, '');
+  S.pc = prev;
+  const msg = { code: 'Your PC answered, but the pairing code is wrong. Type the code from MuGo → Settings → Phone sync.',
+    notmugo: `Something answered at ${where}, but it isn't MuGo. Check the address.`,
+    unreachable: `Can't reach ${where}. See “Can't connect?” below.` }[S.why] || 'Couldn\'t connect.';
+  toast(msg, true);
+  const h = $('#help'); if (h && S.why === 'unreachable') { h.open = true; h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 
 app.addEventListener('click', e => {

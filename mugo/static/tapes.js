@@ -15,7 +15,7 @@ const Tapes = (() => {
   ];
   const STRIPES = [['#f472b6', '#a78bfa'], ['#fb923c', '#facc15'], ['#22d3ee', '#3b82f6'], ['#4ade80', '#14b8a6'], ['#f43f5e', '#fb923c'], ['#a78bfa', '#22d3ee']];
   function hash(str) { let h = 2166136261; for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-  const styleFor = s => { const h = hash(s.parent || s.id), sh = SHELLS[h % SHELLS.length], st = STRIPES[(h >> 8) % STRIPES.length];
+  const styleFor = s => { const h = hash(s.parent || s.id), sh = SHELLS[h % SHELLS.length], st = STRIPES[(h >>> 8) % STRIPES.length];
     return `--shell:${sh.shell};--shell-edge:${sh.edge};--label-accent:${st[0]};--label-accent2:${st[1]}`; };
   const screws = seed => [1, 2, 3, 4, 5].map(i => `<span class="screw s${i}" style="--sr:${(seed * (i + 3) * 37) % 180}deg"></span>`).join('');
   function modelHTML(s, side = 'A') {
@@ -63,7 +63,32 @@ const Tapes = (() => {
   let inDeck = store.get(DECK_KEY, null);    // id of the tape in the player
   let doorOpen = false;
   const TAPE_W = 168, TAPE_H = 106;          // on-table size (model 260×164 × .645)
-  const songs = () => S.songs.filter(ready);
+  let page = 0, src = store.get('tapeSrc', 'all');
+  /** the tapes for the chosen source (all songs, Liked or a playlist), most played first */
+  function list() {
+    let arr = S.songs.filter(ready);
+    if (src === 'liked') arr = arr.filter(s => s.liked);
+    else if (src !== 'all') { const p = S.playlists.find(p => p.id === src); if (!p) { src = 'all'; } else { const ids = new Set(p.songs); arr = arr.filter(s => ids.has(s.id)); } }
+    const order = new Map(S.songs.map((s, i) => [s.id, i]));
+    return arr.sort((a, b) => (b.plays || 0) - (a.plays || 0) || order.get(a.id) - order.get(b.id));
+  }
+  /** spots on the table that don't need scrolling: beside the player, then two rows under it */
+  function grid() {
+    const W = table.clientWidth, k = Math.min(.62, Math.max(.36, (W - 40) / 980 * .62));
+    const dw = 980 * k, dh = 560 * k, dx = 24, dy = 34, cellW = TAPE_W + 26, cellH = TAPE_H + 46;
+    const spots = [];
+    const rightX = dx + dw + 30, rightCols = Math.max(0, Math.floor((W - rightX - 10) / cellW));
+    for (let row = 0; row < Math.floor((dh + 20) / cellH); row++) for (let c = 0; c < rightCols; c++) spots.push([rightX + c * cellW, dy + row * cellH]);
+    const cols = Math.max(1, Math.floor((W - 20) / cellW)), y0 = dy + dh + 50;
+    return { W, k, dx, dy, dw, dh, cellW, cellH, spots, cols, y0, per: Math.max(6, spots.length + cols * 2) };
+  }
+  let perPage = 12;
+  function pageInfo() {
+    const all = list(), pages = Math.max(1, Math.ceil(all.length / perPage));
+    page = Math.min(page, pages - 1);
+    return { all, pages, shown: all.slice(page * perPage, page * perPage + perPage) };
+  }
+  const songs = () => pageInfo().shown;
 
   const deckHTML = () => `<div class="tt-deck"><div class="tt-deck-in"><div class="deck-model">
       <div class="deck-handle"></div>
@@ -99,38 +124,82 @@ const Tapes = (() => {
         <p>Press <b>⏏</b> to open the player, drag a tape in, and it plays. Click a tape to pick it up and look at it.</p></div>
         <div class="tt-actions"><button class="btn ghost" data-tt="tidy">${icon('grip')}<span>Tidy up</span></button>
         <button class="btn ghost" data-tt="scatter">${icon('shuffle')}<span>Scatter</span></button></div></div>
+      <div class="tt-bar"><label class="tt-src"><span>Tapes from</span><select data-tt="src"></select></label>
+        <span class="tt-sort">${icon('chart')}Most played first</span>
+        <div class="tt-pager"><button class="icon-btn" data-tt="prev" title="Previous tapes">${icon('chevronLeft')}</button>
+          <span class="tt-count"></span>
+          <button class="icon-btn" data-tt="next" title="Next tapes">${icon('chevronRight')}</button></div></div>
       <div class="tt-table"><div class="tt-wood"></div>${deckHTML()}</div></div>`;
     root = view.firstElementChild; table = root.querySelector('.tt-table'); deck = root.querySelector('.tt-deck');
     root.querySelector('[data-tt="tidy"]').onclick = () => { pos = {}; store.set(POS_KEY, pos); layout(true); };
     root.querySelector('[data-tt="scatter"]').onclick = () => { scatter(); layout(true); };
+    root.querySelector('[data-tt="prev"]').onclick = () => turn(-1);
+    root.querySelector('[data-tt="next"]').onclick = () => turn(1);
+    root.querySelector('[data-tt="src"]').onchange = e => { src = e.target.value; store.set('tapeSrc', src); page = 0; turn(0); };
     deck.addEventListener('click', deckClick);
     table.addEventListener('pointerdown', down);
-    addEventListener('resize', layout);
+    addEventListener('resize', onResize);
     sync();
     if (inDeck && S.byId[inDeck]) putInSlot(inDeck); else inDeck = null;
     setDoor(false, true);
     loop();
   }
+  const onResize = () => layout();
   function unmount() {
     if (!root) return;
     cancelAnimationFrame(raf); raf = 0;
-    removeEventListener('resize', layout);
+    removeEventListener('resize', onResize);
     closeInspect();
     root = table = deck = null;
   }
 
-  /** add/remove tape elements to match the library */
-  function sync() {
+  /** the source menu, page counter and arrows */
+  function bar(info) {
+    const sel = root.querySelector('[data-tt="src"]');
+    const opts = [['all', 'All songs'], ['liked', 'Liked songs'], ...S.playlists.filter(p => p.songs.length).map(p => [p.id, p.name])];
+    const html = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+    if (sel.dataset.h !== html) { sel.innerHTML = html; sel.dataset.h = html; }
+    sel.value = src;
+    const n = info.all.length, a = n ? page * perPage + 1 : 0, b = Math.min(n, (page + 1) * perPage);
+    root.querySelector('.tt-count').innerHTML = n ? `<b>${a}–${b}</b> of ${n}` : 'No tapes';
+    root.querySelector('[data-tt="prev"]').disabled = page <= 0;
+    root.querySelector('[data-tt="next"]').disabled = page >= info.pages - 1;
+    root.querySelector('.tt-pager').hidden = info.pages <= 1;
+  }
+  /** flip to the next / previous set of tapes (0 = redraw this one) */
+  function turn(d) {
+    const info = pageInfo(), to = Math.max(0, Math.min(info.pages - 1, page + d));
+    if (d && to === page) return;
+    const old = [...table.querySelectorAll('.tt-tape:not(.in-deck)')];
+    old.forEach(el => { el.classList.add('leaving'); el.style.setProperty('--dir', d < 0 ? 1 : -1); });
+    if (d) sfx('tap');
+    page = to;
+    setTimeout(() => { old.forEach(el => el.remove()); sync(true, d); }, old.length ? 260 : 0);
+  }
+  /** add/remove tape elements to match this page of the library */
+  function sync(dealt, dir = 1) {
     if (!table) return;
+    perPage = grid().per;
+    const info = pageInfo();
+    bar(info);
+    const want = info.shown.map(s => s.id);
+    if (inDeck && S.byId[inDeck] && !want.includes(inDeck)) want.push(inDeck);   // the tape in the player stays
     const have = new Map([...table.querySelectorAll('.tt-tape')].map(el => [el.dataset.id, el]));
-    for (const s of songs()) {
-      if (have.has(s.id)) { have.delete(s.id); continue; }
-      const el = document.createElement('div');
-      el.className = 'tt-tape'; el.dataset.id = s.id; el.title = s.title;
-      el.style.cssText = styleFor(s);
-      el.innerHTML = `<div class="tape">${modelHTML(s)}</div><div class="tt-shadow"></div><div class="tt-name">${esc(s.title)}</div>`;
-      table.appendChild(el);
-    }
+    want.forEach((id, i) => {
+      const s = S.byId[id];
+      let el = have.get(id);
+      if (el) have.delete(id);
+      else {
+        el = document.createElement('div');
+        el.className = 'tt-tape'; el.dataset.id = s.id;
+        el.style.cssText = styleFor(s);
+        el.innerHTML = `<div class="tape">${modelHTML(s)}</div><div class="tt-shadow"></div><div class="tt-name">${esc(s.title)}</div>`;
+        if (dealt) { el.classList.add('dealt'); el.style.setProperty('--dir', dir < 0 ? -1 : 1); el.style.animationDelay = Math.min(i, 14) * 35 + 'ms';
+          el.addEventListener('animationend', () => el.classList.remove('dealt'), { once: true }); }
+      }
+      el.title = `${s.title}${s.plays ? ` · played ${s.plays} time${s.plays === 1 ? '' : 's'}` : ''}`;
+      table.appendChild(el);            // keeps DOM order = most played first
+    });
     for (const el of have.values()) el.remove();
     layout();
   }
@@ -138,17 +207,12 @@ const Tapes = (() => {
   /** where every tape sits; un-placed tapes go into a neat grid beside/below the player */
   function layout(animated) {
     if (!table) return;
-    const W = table.clientWidth, k = Math.min(.62, Math.max(.36, (W - 40) / 980 * .62));
+    const { W, k, dx, dy, dh, cellW, cellH, spots, cols, y0, per } = grid();
+    if (per !== perPage && !animated && root) { const first = page * perPage; perPage = per; page = Math.floor(first / per); return sync(); }
     deck.style.setProperty('--k', k);
-    const dw = 980 * k, dh = 560 * k, dx = 24, dy = 34;
     deck.style.left = dx + 'px'; deck.style.top = dy + 'px';
-    const els = [...table.querySelectorAll('.tt-tape')];
-    const cellW = TAPE_W + 26, cellH = TAPE_H + 46;
+    const els = [...table.querySelectorAll('.tt-tape:not(.leaving)')];
     // free spots: right of the deck while there is room, then full-width rows below it
-    const spots = [];
-    const rightX = dx + dw + 30, rightCols = Math.max(0, Math.floor((W - rightX - 10) / cellW));
-    for (let row = 0; row < Math.floor((dh + 20) / cellH); row++) for (let c = 0; c < rightCols; c++) spots.push([rightX + c * cellW, dy + row * cellH]);
-    const cols = Math.max(1, Math.floor((W - 20) / cellW)), y0 = dy + dh + 50;
     let maxY = dy + dh;
     let si = 0;
     for (const el of els) {

@@ -13,7 +13,9 @@ const DJ = (() => {
 
   /** decide whether a song gets the show (called on every track change) */
   function onSong(s) {
-    const want = s && s.scene === 'dj' && store.get('djShow', true) && Player.userStarted;
+    // DJ hall versions, and every 16D song (including ones made before the DJ hall existed)
+    const is16D = s && (s.scene === 'dj' || (s.tags || []).includes('16D') || /\b16D\b/i.test(s.title || ''));
+    const want = is16D && store.get('djShow', true) && Player.userStarted;
     if (!want) { if (ov) close(); return; }
     if (ov) { setSong(s); return; }
     const go = () => { if (Player.current === s.id && !ov) open(); };

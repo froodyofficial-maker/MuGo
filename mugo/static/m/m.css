@@ -90,3 +90,11 @@ nav button.on { color: var(--t); } nav button.on .ic { color: #f472b6; }
 .toast { position: fixed; left: 16px; right: 16px; bottom: calc(140px + env(safe-area-inset-bottom)); z-index: 60; padding: 14px 16px; border-radius: 14px; background: rgba(30,24,44,.97); border: 1px solid var(--b);
   font-weight: 600; line-height: 1.4; box-shadow: 0 20px 50px -15px #000; opacity: 0; transform: translateY(10px); transition: opacity .25s, transform .3s var(--spring); pointer-events: none; }
 .toast.on { opacity: 1; transform: none; } .toast.err { border-color: rgba(248,113,113,.5); }
+
+.help summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.help summary::-webkit-details-marker { display: none; }
+.help summary::after { content: '+'; font-size: 22px; opacity: .6; }
+.help[open] summary::after { content: '−'; }
+.help summary h3 { margin: 0; }
+.help .steps { margin-top: 12px; }
+.help .steps li { margin-bottom: 8px; }

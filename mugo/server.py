@@ -1481,7 +1481,7 @@ def preview_file():
 # --------------------------------------------------------------------------
 SETTINGS = DATA_DIR / "settings.json"
 SYNC_PORT = int(os.environ.get("MUGO_SYNC_PORT", 7778))
-_sync = {"server": None, "thread": None, "error": ""}
+_sync = {"server": None, "thread": None, "error": "", "seen": None}
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"     # no 0/O/1/I/L: easy to type on a phone
 
@@ -1526,7 +1526,74 @@ def lan_ips() -> list:
                 ips.append(ip)
     except Exception:
         pass
-    return ips
+    def rank(ip):   # home Wi-Fi ranges first; 172.16-31 is often a virtual adapter (WSL, Hyper-V, Docker)
+        if ip.startswith("192.168."):
+            return 0
+        if ip.startswith("10."):
+            return 1
+        return 2
+    return ips[:1] + sorted(ips[1:], key=rank) if ips and rank(ips[0]) == 0 else sorted(ips, key=rank)
+
+
+FW_RULE = "MuGo phone sync"
+
+
+def _no_window() -> int:
+    return 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW
+
+
+def firewall_status():
+    """Windows only: True/False whether our inbound rule exists, None elsewhere or if unknown."""
+    if os.name != "nt":
+        return None
+    try:
+        r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={FW_RULE}"],
+                           capture_output=True, text=True, timeout=8, creationflags=_no_window())
+        return r.returncode == 0
+    except Exception:
+        return None
+
+
+def firewall_fix() -> str:
+    """Ask Windows (one UAC prompt) to let phones reach the sync port on any network type, and drop the
+    block rules Windows creates when its "allow access?" prompt is dismissed. Returns "" or an error."""
+    if os.name != "nt":
+        return "Only needed on Windows"
+    import ctypes
+    from ctypes import wintypes
+    cmds = []
+    if getattr(sys, "frozen", False):
+        cmds.append(f'netsh advfirewall firewall delete rule name=all dir=in program="{sys.executable}"')
+    cmds.append(f'netsh advfirewall firewall delete rule name="{FW_RULE}"')
+    cmds.append(f'netsh advfirewall firewall add rule name="{FW_RULE}" dir=in action=allow protocol=TCP '
+                f'localport={SYNC_PORT} profile=any')
+
+    class SEI(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+                    ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+                    ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+                    ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+                    ("dwHotKey", wintypes.DWORD), ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE)]
+    try:
+        ctypes.windll.ole32.CoInitializeEx(None, 0x2 | 0x4)
+    except Exception:
+        pass
+    sei = SEI()
+    sei.cbSize = ctypes.sizeof(SEI)
+    sei.fMask = 0x40 | 0x8000          # SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE
+    sei.lpVerb = "runas"
+    sei.lpFile = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe")
+    sei.lpParameters = "/c " + " & ".join(cmds)
+    sei.nShow = 0
+    shell = ctypes.windll.shell32
+    shell.ShellExecuteExW.argtypes = [ctypes.POINTER(SEI)]
+    if not shell.ShellExecuteExW(ctypes.byref(sei)):
+        err = ctypes.GetLastError()
+        return "You said no to the Windows prompt" if err == 1223 else f"Windows refused ({err})"
+    if sei.hProcess:
+        ctypes.windll.kernel32.WaitForSingleObject(sei.hProcess, 60000)
+        ctypes.windll.kernel32.CloseHandle(sei.hProcess)
+    return "" if firewall_status() else "The firewall rule didn't stick. Try again, or allow MuGo in Windows Security."
 
 
 def sync_start() -> bool:
@@ -1569,7 +1636,10 @@ def _guard_remote():
         if request.method == "OPTIONS":
             return ("", 204)
         code = (request.args.get("t") or request.headers.get("X-MuGo-Code") or "").strip().upper().replace("-", "")
-        if code and code == sync_code():
+        ok = bool(code) and code == sync_code()
+        if path.startswith("/api/sync/"):
+            _sync["seen"] = {"t": now(), "ip": request.remote_addr, "ok": ok}
+        if ok:
             return None
         return jsonify(error="Wrong pairing code"), 401
     return jsonify(error="Not available on the network"), 403
@@ -1614,12 +1684,15 @@ def phone_info():
         except Exception as e:
             print(f"[MuGo] QR code: {e}")
     return jsonify(enabled=on, error=_sync["error"], ips=ips, port=SYNC_PORT, code=pretty, url=url, qr=qr,
-                   address=f"{ips[0]}:{SYNC_PORT}" if ips else "")
+                   address=f"{ips[0]}:{SYNC_PORT}" if ips else "", seen=_sync["seen"],
+                   firewall=firewall_status() if on else None, fwError=_sync.get("fwError", ""))
 
 
 @app.post("/api/phone")
 def phone_toggle():
     body = request.json or {}
+    if body.get("fixFirewall"):
+        _sync["fwError"] = firewall_fix()
     if body.get("newCode"):
         settings_set(syncCode="")
         sync_code()

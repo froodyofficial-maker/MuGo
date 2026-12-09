@@ -160,6 +160,7 @@ function render(animate) {
       case 'playlist': html = viewPlaylist(r.arg); break;
       case 'search': html = viewSearch(); break;
       case 'recap': html = Recap.viewHTML(r.arg); break;
+      case 'decorate': html = viewDecorate(); break;
       default: html = viewHome();
     }
     view.innerHTML = html;
@@ -368,6 +369,19 @@ function viewPlaylist(id) {
   const songs = p.songs.map(id => S.byId[id]).filter(Boolean);
   return viewCollection({ kicker: p.hidden ? `Playlist · <span title="Not shown on the Home page">${icon('eyeOff')} hidden from Home</span>` : 'Playlist', title: p.name, songs, playlist: p.id, editable: true,
     emptyText: 'Right-click any song → “Add to playlist”, or drag songs onto this playlist in the sidebar.' });
+}
+
+function viewDecorate() {
+  const songs = S.songs.filter(ready), done = songs.filter(s => s.deco), F = window.Deco ? Deco.FRAMES : {};
+  const card = s => `<button class="dz-card" data-deco-open="${s.id}" title="Decorate “${esc(s.title)}”">
+      <span class="dz-art">${artHTML(s)}<span class="dz-hint">${icon('wand')}${s.deco ? 'Change' : 'Decorate'}</span></span>
+      <span class="dz-t">${esc(s.title)}</span><span class="dz-a">${s.deco ? esc([F[s.deco.frame]?.label, s.deco.fx && s.deco.fx !== 'none' ? s.deco.fx : ''].filter(x => x && x !== 'None').join(' · ') || 'Decorated') : esc(s.artist || 'No decoration')}</span></button>`;
+  return `<div class="collection-head"><div class="big-cover liked dz-cover">${icon('wand')}</div>
+    <div class="ch-text"><div class="ch-kicker">Make it yours</div><h1 class="ch-title">Decorate</h1>
+    <div class="ch-meta">Animated frames and motions for your covers, like profile decorations. They show everywhere the cover does. ${done.length ? `· ${done.length} decorated` : ''}</div></div></div>
+    ${!songs.length ? `<div class="empty"><div class="bubble">${icon('wand')}</div><h3>No songs yet</h3><p>Add a song, then come back here to decorate its cover.</p></div>` : ''}
+    ${done.length ? `<div class="section-head"><h2>Decorated</h2></div><div class="dz-grid">${done.map(card).join('')}</div>` : ''}
+    ${songs.length ? `<div class="section-head"><h2>${done.length ? 'Everything else' : 'Pick a cover to decorate'}</h2></div><div class="dz-grid">${songs.filter(s => !s.deco).map(card).join('')}</div>` : ''}`;
 }
 
 function viewDownloads() {
@@ -794,6 +808,8 @@ $('#pPrev').onclick = () => Player.prev();
 $('#pShuffle').onclick = () => Player.setShuffle(!Player.shuffle);
 $('#pRepeat').onclick = () => Player.cycleRepeat();
 $('#pLike').onclick = () => Player.current && toggleLike(Player.current, $('#pLike'));
+$('#pDeco').onclick = () => Player.current ? Deco.open(Player.current) : toast('Play a song first', { sub: 'or open Decorate in the sidebar' });
+view.addEventListener('click', e => { const c = e.target.closest('[data-deco-open]'); if (c) Deco.open(c.dataset.decoOpen); });
 $('#pArt').onclick = () => Player.current && openNP();
 $$('.np [data-act]').forEach(b => b.onclick = () => ({ play: () => Player.toggle(), next: () => Player.next(), prev: () => Player.prev(), shuffle: () => Player.setShuffle(!Player.shuffle), repeat: () => Player.cycleRepeat() })[b.dataset.act]());
 
@@ -1135,7 +1151,7 @@ async function openSettings(scrollTo) {
     <h4 class="set-h">Fun</h4>
     ${row('Startup animation', 'The MuGo intro when the app opens', toggle('introAnim', store.get('introAnim', true)))}
     ${row('Tape mode', 'Adds a Tape table: every song is a 3D cassette you drag around and load into a cassette player to play', toggle('tapeMode', store.get('tapeMode', false)))}
-    ${row('DJ hall show', 'Songs made with 16D + DJ hall play a live stage show: DJ, lights, speakers and a crowd', toggle('djShow', store.get('djShow', true)))}
+    ${row('DJ hall show', '16D songs play a live stage show: DJ, lights, speakers and a crowd', toggle('djShow', store.get('djShow', true)))}
     <h4 class="set-h" id="setShakes">Cover shakes</h4>
     ${row('Cover shakes', 'In full-screen Now Playing, the artwork moves with the music (or press X there)', toggle('shakes', shake.on))}
     <div class="shake-opts ${shake.on ? '' : 'dim'}">
@@ -1165,7 +1181,9 @@ async function openSettings(scrollTo) {
     if (k === 'trayOnClose') { const v = flip('trayOnClose', false); pushStatus(); toast(v ? 'Closing keeps the music playing' : 'Closing quits MuGo', { sub: v ? 'Quit from the tray icon (near the clock)' : '' }); }
     if (k === 'miniPlayer') { const v = flip('miniPlayer', true); pushStatus(); toast(v ? 'Mini player on' : 'Mini player off'); }
     if (k === 'tapeMode') { const v = flip('tapeMode', false); syncTapeNav(); toast(v ? 'Tape mode on 📼' : 'Tape mode off', { sub: v ? 'Find your Tape table in the sidebar' : '' }); }
-    if (k === 'phoneSync') { const on = !b.classList.contains('on'); b.classList.toggle('on', on); phoneBox(await req('POST', '/api/phone', { enabled: on })); }
+    if (k === 'phoneSync') { const on = !b.classList.contains('on'); b.classList.toggle('on', on); const ph = await req('POST', '/api/phone', { enabled: on }); phoneBox(ph);
+      if (on && ph.firewall === false) { toast('Letting your phone through Windows Firewall', { sub: 'Click Yes on the Windows prompt' }); phoneBox(await req('POST', '/api/phone', { fixFirewall: true })); } }
+    if (k === 'fixFw') { b.disabled = true; toast('Letting your phone through Windows Firewall', { sub: 'Click Yes on the Windows prompt' }); const ph = await req('POST', '/api/phone', { fixFirewall: true }); phoneBox(ph); toast(ph.fwError ? ph.fwError : 'Done. Try connecting from the phone again', ph.fwError ? { error: true } : {}); }
     if (k === 'newCode') { if (confirm('Make a new pairing code? Phones paired with the old code will need to pair again.')) phoneBox(await req('POST', '/api/phone', { newCode: true })); }
     if (k === 'copyAddr') { navigator.clipboard?.writeText(b.dataset.v); toast('Copied'); }
     if (k === 'introAnim') { const v = flip('introAnim', true); toast(v ? 'Startup animation on' : 'Startup animation off'); }
@@ -1187,9 +1205,24 @@ function phoneBox(ph) {
       <ol><li>Install <b>MuGo for Android</b> (<a href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Android.apk" target="_blank">MuGo-Android.apk</a>) on your phone.</li>
         <li>Connect the phone to the same Wi-Fi as this PC.</li><li>In the app, tap <b>Sync</b> and type:</li></ol>
       <div class="phone-kv"><span>PC address</span><b>${esc(ph.address || 'no network found')}</b><button class="icon-btn sm" data-set="copyAddr" data-v="${esc(ph.address)}" title="Copy">${icon('check')}</button></div>
-      <div class="phone-kv"><span>Pairing code</span><b class="code">${esc(ph.code)}</b><button class="btn sm" data-set="newCode">${icon('refresh')}<span>New code</span></button></div>
-      <small>No app? Scan the QR code with the phone's camera to use MuGo in the phone's browser while on this Wi-Fi. If Windows asks about network access for MuGo, allow it on <b>private networks</b>.</small>
-    </div></div>`;
+      <div class="phone-kv"><span>Pairing code</span><b class="code">${esc(ph.code)}</b><button class="icon-btn sm" data-set="newCode" title="Make a new pairing code">${icon('refresh')}</button></div>
+      ${(ph.ips || []).length > 1 ? `<small>Not connecting? Also try ${ph.ips.slice(1).map(ip => `<b>${esc(ip)}:${ph.port}</b>`).join(', ')}</small>` : ''}
+      <small>No app? Scan the QR code with the phone's camera to use MuGo in the phone's browser while on this Wi-Fi.</small>
+    </div></div>
+    ${phoneStatus(ph)}`;
+  clearTimeout(phoneBox.t);
+  phoneBox.t = setTimeout(async () => { if (modalEl.querySelector('#phoneBox') && !modalEl.hidden) { try { phoneBox(await req('GET', '/api/phone')); } catch {} } }, 4000);
+}
+function phoneStatus(ph) {
+  const seen = ph.seen, at = seen && new Date(seen.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const line = seen ? (seen.ok
+      ? `<div class="ps ok">${icon('check')}<span><b>Your phone connected</b> at ${at} from ${esc(seen.ip)}. Everything works.</span></div>`
+      : `<div class="ps warn">${icon('alert')}<span><b>A phone reached this PC at ${at}, but with the wrong pairing code.</b> Type the code above exactly (the dash is optional).</span></div>`)
+    : `<div class="ps">${icon('wifi')}<span><b>No phone has reached this PC yet.</b> If the phone app says it can't connect, the connection is being blocked before it gets to MuGo: usually Windows Firewall, or the phone is on mobile data or a guest Wi-Fi.</span></div>`;
+  const fw = ph.firewall === false
+    ? `<div class="ps warn">${icon('alert')}<span><b>Windows Firewall may block your phone.</b> Windows will ask for permission once.</span><button class="btn sm grad" data-set="fixFw">${icon('check')}<span>Fix connection</span></button></div>`
+    : ph.firewall ? `<div class="ps ok">${icon('check')}<span>Allowed through Windows Firewall</span><button class="btn sm" data-set="fixFw" title="Run the firewall fix again">${icon('refresh')}<span>Redo</span></button></div>` : '';
+  return `<div class="phone-status">${line}${fw}${ph.fwError ? `<div class="ps warn">${icon('alert')}<span>${esc(ph.fwError)}</span></div>` : ''}</div>`;
 }
 function syncTapeNav() { $('#navTapes').hidden = !store.get('tapeMode', false); if (!store.get('tapeMode', false) && S.route.name === 'tapes') location.hash = '#/'; }
 syncTapeNav();
@@ -1288,6 +1321,7 @@ $('#queueList').addEventListener('click', e => {
 /* ---------------- keyboard ---------------- */
 document.addEventListener('keydown', e => {
   const t = e.target;
+  if (e.key === 'Escape' && !modalEl.hidden && modalEl.querySelector('.modal.settings')) { modalEl.hidden = true; return; }
   if (t.closest('input, textarea, [contenteditable="true"]') || !modalEl.hidden) { if (e.key === 'Escape') t.blur?.(); return; }
   if (S.route.name === 'editor' && Studio.onKey?.(e)) return;
   if (e.key === '/') { e.preventDefault(); addInput.focus(); }

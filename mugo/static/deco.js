@@ -114,6 +114,7 @@ const Deco = (() => {
   let st = null, root = null;
   function open(id) {
     const s = S.byId[id]; if (!s) return;
+    if (root) close();
     st = { id, frame: 'neon', fx: 'none', color: '', bake: false, ...(s.deco || {}) };
     root = document.createElement('div');
     root.className = 'cover-ed deco-ed';
@@ -141,6 +142,7 @@ const Deco = (() => {
       </div>`;
     document.body.appendChild(root);
     sync();
+    document.addEventListener('keydown', onKey, true);
     root.addEventListener('click', async e => {
       const f = e.target.closest('[data-frame]'), m = e.target.closest('[data-fx]'), c = e.target.closest('[data-color]');
       if (f) { st.frame = f.dataset.frame; sync(); return; }
@@ -154,7 +156,8 @@ const Deco = (() => {
     root.querySelector('[data-color-pick]').addEventListener('input', e => { st.color = e.target.value; sync(); });
     root.querySelector('[data-bake]').addEventListener('change', e => { st.bake = e.target.checked; });
   }
-  function close() { root?.remove(); root = null; st = null; }
+  const onKey = e => { if (e.key === 'Escape' && root) { e.stopPropagation(); close(); } };
+  function close() { root?.remove(); root = null; st = null; document.removeEventListener('keydown', onKey, true); }
   function sync() {
     const s = S.byId[st.id];
     const d = { frame: st.frame, fx: st.fx, color: st.color };

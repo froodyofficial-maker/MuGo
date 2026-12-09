@@ -282,6 +282,7 @@ const Studio = (() => {
         <div class="grow"><div class="ch-kicker">Studio</div><div class="st-title">${esc(s.title)}</div><div class="st-sub">${esc(s.artist || '')} · ${fmt(st.dur)}${editOf(s) ? ` · version of ${esc(editOf(s).title)}` : ''}</div>
           ${versionChips(s)}</div>
         <button class="btn" data-s="coverEdit" title="Edit this song's cover art">${icon('palette')}<span>Cover</span></button>
+        <button class="btn" data-s="decorate" title="Add an animated frame or motion to this cover">${icon('wand')}<span>Decorate</span></button>
         <a class="btn" href="#/editor">${icon('music')}<span>Change song</span></a>
       </div>
 
@@ -925,6 +926,7 @@ const Studio = (() => {
       if (k === 'applySpeed') return op('speed');
       if (k === 'playSel' && st.sel) return startPreview(st.sel.a, st.sel.b);
       if (k === 'coverEdit') return CoverEditor.open(st.id);
+      if (k === 'decorate') return Deco.open(st.id);
       if (k === 'fxReset') { st.fx = Effects.fresh(); root.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('on')); syncFx(); return toast('Effects reset'); }
       if (k === 'resetAll') return confirmModal('Start over?', 'All cuts and speed changes will be removed.', 'Start over').then(ok => ok && op('resetAll'));
       if (k === 'save') return save();
