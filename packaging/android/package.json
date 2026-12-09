@@ -1,0 +1,10 @@
+{
+  "name": "mugo-android",
+  "private": true,
+  "description": "MuGo for Android: wraps mugo/static/m into an app with Capacitor",
+  "dependencies": {
+    "@capacitor/android": "7.6.10",
+    "@capacitor/cli": "7.6.10",
+    "@capacitor/core": "7.6.10"
+  }
+}

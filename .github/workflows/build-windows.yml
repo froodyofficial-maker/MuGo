@@ -1,4 +1,4 @@
-name: Build Windows app
+name: Build Windows + Android apps
 
 on:
   push:
@@ -23,6 +23,37 @@ permissions:
   contents: write
 
 jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build MuGo-Android.apk
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: ${{ env.RELEASE_TAG }}
+        run: bash packaging/android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MuGo-android
+          path: dist/MuGo-Android.apk
+      # attached to this version's release right away; the Windows job marks the release "latest" when it finishes
+      - name: Attach to release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: MuGo ${{ env.RELEASE_TAG }}
+          make_latest: "false"
+          files: dist/MuGo-Android.apk
+
   windows:
     runs-on: windows-latest
     steps:
@@ -62,7 +93,7 @@ jobs:
           --add-data "packaging/mugo.ico;packaging"
           --add-data "bin;bin"
           --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all webview
-          --hidden-import mugo.server --hidden-import mugo.native --hidden-import pystray._win32 --hidden-import clr
+          --hidden-import mugo.server --hidden-import mugo.native --hidden-import qrcode.image.svg --hidden-import pystray._win32 --hidden-import clr
           --exclude-module tkinter --exclude-module unittest --exclude-module pydoc --exclude-module test
           --exclude-module lib2to3 --exclude-module pip --exclude-module setuptools
           packaging/launcher.py
@@ -194,3 +225,6 @@ jobs:
 
             Your music is saved in `%USERPROFILE%\MuGo`. MuGo lives in the system tray (bottom-right), so right-click its icon to open or quit it.
             Prefer no installer? Grab `MuGo-portable-win64.zip`, unzip it, and run `MuGo.exe`.
+
+            ### Android
+            **[⬇ MuGo-Android.apk](https://github.com/${{ github.repository }}/releases/latest/download/MuGo-Android.apk)**: install it on your phone (allow "install unknown apps"), then on the PC open MuGo → Settings → Phone sync, and type the address and pairing code into the app. Your songs copy over Wi-Fi and play offline.

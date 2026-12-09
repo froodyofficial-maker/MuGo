@@ -9,6 +9,14 @@
 <link rel="stylesheet" href="/static/extras.css">
 </head>
 <body>
+<div id="intro" hidden aria-hidden="true"><div class="in-glow"></div><div class="in-rings"><i></i><i></i><i></i></div>
+  <div class="in-mark"><svg viewBox="0 0 32 32"><defs><linearGradient id="ilg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#f472b6"/><stop offset="1" stop-color="#fb923c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ilg)"/><path class="in-note" d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#fff"/></svg></div>
+  <div class="in-word"><span>M</span><span>u</span><span>G</span><span>o</span></div>
+  <div class="in-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<script>(function () { try { if (JSON.parse(localStorage.getItem('mugo.introAnim')) === false) return; } catch (e) {}
+  var el = document.getElementById('intro'); el.hidden = false;
+  setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }, 2100);
+  el.addEventListener('click', function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }); })();</script>
 <div class="ambient" aria-hidden="true">
   <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
   <div class="grain"></div>

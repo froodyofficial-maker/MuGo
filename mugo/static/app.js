@@ -1120,7 +1120,7 @@ $('#pMini').onclick = openMini;
 /* ---------------- settings ---------------- */
 const fmtBytes = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.round(b / 1e3) + ' KB';
 async function openSettings(scrollTo) {
-  let info = null; try { info = await req('GET', '/api/storage'); } catch {}
+  let info = null, phone = null; try { [info, phone] = await Promise.all([req('GET', '/api/storage'), req('GET', '/api/phone').catch(() => null)]); } catch {}
   const row = (title, sub, ctl, cls = '') => `<div class="opt-row ${cls}"><div><b>${title}</b><small>${sub}</small></div>${ctl}</div>`;
   const toggle = (k, on) => `<button class="switch-btn ${on ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${on}"><i></i></button>`;
   const seg = (k, opts) => `<div class="seg-toggle" data-seg="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${shakeCfg[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -1129,7 +1129,11 @@ async function openSettings(scrollTo) {
     <h4 class="set-h">Playback</h4>
     ${row('Keep playing after closing', 'Closing the window keeps the music going in the tray. Off = closing quits MuGo completely', toggle('trayOnClose', store.get('trayOnClose', false)))}
     ${row('Mini player', 'A small player in the corner when MuGo is minimised or behind another app', toggle('miniPlayer', store.get('miniPlayer', true)))}
+    <h4 class="set-h" id="setPhone">Phone sync</h4>
+    ${row('Sync to your Android phone', 'Shares your library on your home Wi-Fi so the MuGo phone app can copy every song for offline listening. Only devices with the pairing code can connect', toggle('phoneSync', !!phone?.enabled))}
+    <div id="phoneBox"></div>
     <h4 class="set-h">Fun</h4>
+    ${row('Startup animation', 'The MuGo intro when the app opens', toggle('introAnim', store.get('introAnim', true)))}
     ${row('Tape mode', 'Adds a Tape table: every song is a 3D cassette you drag around and load into a cassette player to play', toggle('tapeMode', store.get('tapeMode', false)))}
     ${row('DJ hall show', 'Songs made with 16D + DJ hall play a live stage show: DJ, lights, speakers and a crowd', toggle('djShow', store.get('djShow', true)))}
     <h4 class="set-h" id="setShakes">Cover shakes</h4>
@@ -1148,6 +1152,7 @@ async function openSettings(scrollTo) {
     ${row('Library folder', esc(info?.path || ''), `<button class="btn" data-set="folder">${icon('folder')}<span>Open</span></button>`)}
     </div></div>`;
   modalEl.hidden = false;
+  phoneBox(phone);
   if (scrollTo) modalEl.querySelector('#' + scrollTo)?.scrollIntoView();
   const saveCfg = () => { store.set('shakeCfg', shakeCfg); };
   modalEl.oninput = e => { const k = e.target.dataset.cfg; if (k) { shakeCfg[k] = +e.target.value; saveCfg(); } };
@@ -1160,6 +1165,10 @@ async function openSettings(scrollTo) {
     if (k === 'trayOnClose') { const v = flip('trayOnClose', false); pushStatus(); toast(v ? 'Closing keeps the music playing' : 'Closing quits MuGo', { sub: v ? 'Quit from the tray icon (near the clock)' : '' }); }
     if (k === 'miniPlayer') { const v = flip('miniPlayer', true); pushStatus(); toast(v ? 'Mini player on' : 'Mini player off'); }
     if (k === 'tapeMode') { const v = flip('tapeMode', false); syncTapeNav(); toast(v ? 'Tape mode on 📼' : 'Tape mode off', { sub: v ? 'Find your Tape table in the sidebar' : '' }); }
+    if (k === 'phoneSync') { const on = !b.classList.contains('on'); b.classList.toggle('on', on); phoneBox(await req('POST', '/api/phone', { enabled: on })); }
+    if (k === 'newCode') { if (confirm('Make a new pairing code? Phones paired with the old code will need to pair again.')) phoneBox(await req('POST', '/api/phone', { newCode: true })); }
+    if (k === 'copyAddr') { navigator.clipboard?.writeText(b.dataset.v); toast('Copied'); }
+    if (k === 'introAnim') { const v = flip('introAnim', true); toast(v ? 'Startup animation on' : 'Startup animation off'); }
     if (k === 'djShow') { const v = flip('djShow', true); toast(v ? 'DJ hall show on 🎧' : 'DJ hall show off'); }
     if (k === 'shakes') { setShakes(!shake.on); b.classList.toggle('on', shake.on); modalEl.querySelector('.shake-opts').classList.toggle('dim', !shake.on); }
     if (k === 'flash' || k === 'screen') { shakeCfg[k] = !shakeCfg[k]; saveCfg(); b.classList.toggle('on', shakeCfg[k]); }
@@ -1167,6 +1176,20 @@ async function openSettings(scrollTo) {
     if (k === 'clean') { const r = await req('POST', '/api/storage/clean'); toast('Cleaned up', { sub: `Temporary files: ${fmtBytes(r.cache)}` }); openSettings(); }
     if (k === 'folder') req('POST', '/api/storage/open').catch(() => toast('Could not open the folder', { error: true }));
   };
+}
+/** the Phone sync panel in Settings: address, pairing code and a QR code to scan */
+function phoneBox(ph) {
+  const el = modalEl.querySelector('#phoneBox'); if (!el) return;
+  if (!ph || !ph.enabled) { el.innerHTML = ph?.error ? `<p class="phone-err">${esc(ph.error)}</p>` : ''; return; }
+  el.innerHTML = `<div class="phone-box">
+    <div class="phone-qr">${ph.qr || ''}</div>
+    <div class="phone-info">
+      <ol><li>Install <b>MuGo for Android</b> (<a href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Android.apk" target="_blank">MuGo-Android.apk</a>) on your phone.</li>
+        <li>Connect the phone to the same Wi-Fi as this PC.</li><li>In the app, tap <b>Sync</b> and type:</li></ol>
+      <div class="phone-kv"><span>PC address</span><b>${esc(ph.address || 'no network found')}</b><button class="icon-btn sm" data-set="copyAddr" data-v="${esc(ph.address)}" title="Copy">${icon('check')}</button></div>
+      <div class="phone-kv"><span>Pairing code</span><b class="code">${esc(ph.code)}</b><button class="btn sm" data-set="newCode">${icon('refresh')}<span>New code</span></button></div>
+      <small>No app? Scan the QR code with the phone's camera to use MuGo in the phone's browser while on this Wi-Fi. If Windows asks about network access for MuGo, allow it on <b>private networks</b>.</small>
+    </div></div>`;
 }
 function syncTapeNav() { $('#navTapes').hidden = !store.get('tapeMode', false); if (!store.get('tapeMode', false) && S.route.name === 'tapes') location.hash = '#/'; }
 syncTapeNav();

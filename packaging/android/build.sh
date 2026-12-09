@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Builds dist/MuGo-Android.apk from mugo/static/m (needs Node 20+, JDK 21 and the Android SDK).
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; root="$here/../.."
+cd "$here"
+rm -rf www android && mkdir -p www
+cp -r "$root/mugo/static/m/." www/
+npm install --no-audit --no-fund --silent
+npx cap add android
+# launcher icons (plain square PNGs; drop the adaptive-icon XML that would show the default icon)
+for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+  for n in ic_launcher ic_launcher_round ic_launcher_foreground; do cp "icons/$d.png" "android/app/src/main/res/mipmap-$d/$n.png"; done
+done
+rm -rf android/app/src/main/res/mipmap-anydpi-v26
+# talk to MuGo on the PC over the home network (plain http on the LAN)
+sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+# version from CI
+sed -i "s/versionCode [0-9]*/versionCode ${VERSION_CODE:-1}/; s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME:-1.0}\"/" android/app/build.gradle
+# one fixed signing key, so a new APK installs over the old one (keeps your synced songs)
+mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
+cd android
+for i in 1 2 3; do ./gradlew --no-daemon -q assembleDebug && break; [ $i = 3 ] && exit 1; echo "retrying ($i)"; sleep 30; done
+mkdir -p "$root/dist" && cp app/build/outputs/apk/debug/app-debug.apk "$root/dist/MuGo-Android.apk"
+ls -la "$root/dist/MuGo-Android.apk"

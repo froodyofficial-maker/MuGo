@@ -1476,6 +1476,207 @@ def preview_file():
 
 
 # --------------------------------------------------------------------------
+# --------------------------------------------------------------------------
+# Phone sync: the Android app copies the library over the home Wi-Fi
+# --------------------------------------------------------------------------
+SETTINGS = DATA_DIR / "settings.json"
+SYNC_PORT = int(os.environ.get("MUGO_SYNC_PORT", 7778))
+_sync = {"server": None, "thread": None, "error": ""}
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"     # no 0/O/1/I/L: easy to type on a phone
+
+
+def settings_get() -> dict:
+    try:
+        return json.loads(SETTINGS.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def settings_set(**kw) -> dict:
+    cur = settings_get()
+    cur.update(kw)
+    SETTINGS.write_text(json.dumps(cur, indent=1), encoding="utf-8")
+    return cur
+
+
+def sync_code() -> str:
+    cur = settings_get().get("syncCode")
+    if not cur:
+        import secrets
+        cur = "".join(secrets.choice(CODE_CHARS) for _ in range(8))
+        settings_set(syncCode=cur)
+    return cur
+
+
+def lan_ips() -> list:
+    import socket
+    ips = []
+    try:   # the address this PC uses to reach the network (nothing is sent)
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ips.append(s.getsockname()[0])
+        s.close()
+    except Exception:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if ip not in ips and not ip.startswith("127.") and not ip.startswith("169.254."):
+                ips.append(ip)
+    except Exception:
+        pass
+    return ips
+
+
+def sync_start() -> bool:
+    if _sync["server"]:
+        return True
+    from werkzeug.serving import make_server
+    try:
+        srv = make_server("0.0.0.0", SYNC_PORT, app, threaded=True)
+    except OSError as e:
+        _sync["error"] = f"Port {SYNC_PORT} is busy ({e})"
+        print(f"[MuGo] phone sync: {_sync['error']}")
+        return False
+    _sync.update(server=srv, error="", thread=threading.Thread(target=srv.serve_forever, daemon=True))
+    _sync["thread"].start()
+    print(f"[MuGo] phone sync on port {SYNC_PORT}: {', '.join(lan_ips())}")
+    return True
+
+
+def sync_stop() -> None:
+    srv = _sync["server"]
+    _sync["server"] = None
+    if srv:
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+
+
+def _is_remote() -> bool:
+    return (request.remote_addr or "") not in LOOPBACK
+
+
+@app.before_request
+def _guard_remote():
+    """Requests from other devices (the phone) only reach the sync API, the media files
+    and the phone app, and only with the pairing code."""
+    if not _is_remote():
+        return None
+    path = request.path
+    if path == "/m" or path.startswith("/m/") or path == "/static/icon.svg":
+        return None
+    if path.startswith("/api/sync/") or path.startswith("/media/"):
+        if request.method == "OPTIONS":
+            return ("", 204)
+        code = (request.args.get("t") or request.headers.get("X-MuGo-Code") or "").strip().upper().replace("-", "")
+        if code and code == sync_code():
+            return None
+        return jsonify(error="Wrong pairing code"), 401
+    return jsonify(error="Not available on the network"), 403
+
+
+@app.after_request
+def _cors(resp):
+    if request.path.startswith("/api/sync/") or request.path.startswith("/media/"):
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Headers"] = "X-MuGo-Code, Content-Type"
+        resp.headers["Access-Control-Expose-Headers"] = "Content-Length"
+    return resp
+
+
+@app.get("/m")
+@app.get("/m/")
+def phone_app():
+    return send_from_directory(STATIC_DIR / "m", "index.html")
+
+
+@app.get("/m/<path:p>")
+def phone_app_files(p):
+    return send_from_directory(STATIC_DIR / "m", p)
+
+
+@app.get("/api/phone")
+def phone_info():
+    on = bool(_sync["server"])
+    ips = lan_ips()
+    code = sync_code()
+    pretty = code[:4] + "-" + code[4:]
+    url = f"http://{ips[0]}:{SYNC_PORT}/m/#pair={code}" if ips else ""
+    qr = ""
+    if on and url:
+        try:
+            import io
+            import qrcode
+            import qrcode.image.svg
+            buf = io.BytesIO()
+            qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2).save(buf)
+            qr = buf.getvalue().decode()
+        except Exception as e:
+            print(f"[MuGo] QR code: {e}")
+    return jsonify(enabled=on, error=_sync["error"], ips=ips, port=SYNC_PORT, code=pretty, url=url, qr=qr,
+                   address=f"{ips[0]}:{SYNC_PORT}" if ips else "")
+
+
+@app.post("/api/phone")
+def phone_toggle():
+    body = request.json or {}
+    if body.get("newCode"):
+        settings_set(syncCode="")
+        sync_code()
+    if "enabled" in body:
+        settings_set(phoneSync=bool(body["enabled"]))
+        if body["enabled"]:
+            sync_start()
+        else:
+            sync_stop()
+    return phone_info()
+
+
+def _sync_song(s: dict) -> dict:
+    f = AUDIO_DIR / s["file"] if s.get("file") else None
+    return {k: s.get(k) for k in ("id", "title", "artist", "duration", "added", "liked", "parent", "source", "scene", "deco", "thumbVer", "plays")} | {
+        "thumb": bool(s.get("thumb")), "size": f.stat().st_size if f and f.exists() else 0,
+        "ext": f.suffix if f else "", "mtime": int(f.stat().st_mtime) if f and f.exists() else 0}
+
+
+@app.get("/api/sync/hello")
+def sync_hello():
+    import socket
+    return jsonify(name=socket.gethostname(), app="MuGo", songs=sum(1 for s in lib.songs.values() if s["status"] == "ready"))
+
+
+@app.get("/api/sync/library")
+def sync_library():
+    with lib.lock:
+        songs = [_sync_song(s) for s in lib.songs.values() if s["status"] == "ready" and s.get("file")]
+        pls = [{"id": p["id"], "name": p["name"], "songs": p["songs"]} for p in lib.playlists]
+    return jsonify(songs=songs, playlists=pls)
+
+
+@app.post("/api/sync/listens")
+def sync_listens():
+    """What was heard on the phone, so recaps include it. Sent as text/plain JSON (no CORS preflight)."""
+    try:
+        items = json.loads(request.get_data(as_text=True) or "[]")
+    except Exception:
+        return jsonify(error="bad data"), 400
+    n = 0
+    for it in items if isinstance(items, list) else []:
+        sid, sec, t = it.get("id"), float(it.get("s") or 0), float(it.get("t") or now())
+        if sid not in lib.songs or t > now() + 60 or (it.get("ev") != "play" and not 0 < sec <= 3600):
+            continue
+        if True:
+            if it.get("ev") == "play":
+                log_history({"ev": "play", "id": sid, "t": t, "phone": True})
+                lib.songs[sid]["plays"] = lib.songs[sid].get("plays", 0) + 1
+            else:
+                log_history({"ev": "listen", "id": sid, "s": round(sec, 1), "t": t, "phone": True})
+            n += 1
+    if n:
+        lib.save()
+    return jsonify(ok=True, saved=n)
+
+
 NATIVE = None   # the desktop window (mugo/native.py) when running as an app
 KEEP_RUNNING = False   # --keep-running: don't quit when the browser window closes (dev / server use)
 TRAY_ICON = None
@@ -1592,6 +1793,8 @@ def main():
     lib.save()
     cleanup_cache(0)   # leftovers from last time
 
+    if settings_get().get("phoneSync"):
+        sync_start()
     threading.Thread(target=update_ytdlp, daemon=True).start()
     for _ in range(2):
         threading.Thread(target=worker, daemon=True).start()
