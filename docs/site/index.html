@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>document.documentElement.classList.add('js')</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuGo: your music, offline and beautiful</title>
@@ -102,9 +103,9 @@ details p { color: var(--mu); margin: 10px 0 0; }
 footer { padding: 40px 0 60px; color: var(--fa); font-size: 14px; border-top: 1px solid var(--b); }
 footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 /* reveal on scroll */
-.rv { opacity: 0; transform: translateY(40px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
-.rv.in { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; } .blobs i, .eq i { animation: none; } }
+.js .rv { opacity: 0; transform: translateY(40px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
+.js .rv.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .js .rv { opacity: 1; transform: none; } .blobs i, .eq i { animation: none; } }
 </style>
 </head>
 <body>
@@ -219,8 +220,10 @@ footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wr
 <footer><div class="wrap"><span>© MuGo · made for listening</span><span><a href="https://github.com/froodyofficial-maker/MuGo">Source on GitHub</a> · <a href="https://github.com/froodyofficial-maker/MuGo/releases">All versions</a></span></div></footer>
 
 <script>
-const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
-document.querySelectorAll('.rv').forEach((el, i) => { el.style.transitionDelay = (i % 3) * 80 + 'ms'; io.observe(el); });
+let pend = [...document.querySelectorAll('.rv')];
+pend.forEach((el, i) => el.style.transitionDelay = (i % 3) * 80 + 'ms');
+const reveal = () => { const lim = innerHeight * .92; pend = pend.filter(el => el.getBoundingClientRect().top < lim ? (el.classList.add('in'), false) : true); };
+addEventListener('scroll', reveal, { passive: true }); addEventListener('resize', reveal); reveal();
 const nav = document.getElementById('nav'), tilt = document.getElementById('tilt');
 addEventListener('scroll', () => {
   nav.classList.toggle('scrolled', scrollY > 10);
