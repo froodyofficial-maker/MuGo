@@ -6,6 +6,7 @@
 <title>MuGo</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/extras.css">
 </head>
 <body>
 <div class="ambient" aria-hidden="true">
@@ -26,6 +27,8 @@
       <a href="#/liked" data-route="liked"><i data-icon="heart"></i><span>Liked</span></a>
       <a href="#/downloads" data-route="downloads"><i data-icon="download"></i><span>Downloads</span><b class="badge" id="dlBadge" hidden></b></a>
       <a href="#/editor" data-route="editor"><i data-icon="scissors"></i><span>Studio</span></a>
+      <a href="#/recap" data-route="recap"><i data-icon="sparkles"></i><span>Recaps</span></a>
+      <a href="#/tapes" data-route="tapes" id="navTapes" hidden><i data-icon="cassette"></i><span>Tape table</span></a>
     </nav>
     <div class="side-head">
       <span>Playlists</span>
@@ -44,6 +47,7 @@
         <kbd>/</kbd>
         <button class="btn primary" type="submit"><i data-icon="plus"></i><span>Add</span></button>
       </form>
+      <button class="btn import-btn" id="importBtn" type="button" title="Add music or video files from this computer"><i data-icon="folder"></i><span>From computer</span></button>
       <div class="search">
         <i data-icon="search"></i>
         <input id="searchInput" placeholder="Search your music" spellcheck="false">
@@ -89,7 +93,7 @@
 <div class="np" id="np" hidden>
   <div class="np-bg"><img alt=""></div>
   <button class="icon-btn np-close" id="npClose" title="Close (Esc)"><i data-icon="chevronDown"></i></button>
-  <button class="np-pill" id="shakeToggle" title="Aggressive shakes (X): the artwork shakes with the music"><i data-icon="bolt"></i><span>Aggressive shakes</span></button>
+  <button class="np-pill" id="shakeToggle" title="Cover shakes (X): the artwork moves with the music · customise in Settings"><i data-icon="bolt"></i><span>Cover shakes</span></button>
   <div class="np-body">
     <div class="np-art-wrap">
       <div class="np-glow"></div>
@@ -128,6 +132,7 @@
 <div class="drop-hint" id="dropHint" hidden><div><i data-icon="link"></i><p>Drop a YouTube link to add it</p></div></div>
 
 <input type="file" id="coverInput" accept="image/*" hidden>
+<input type="file" id="importInput" accept="audio/*,video/*,.flac,.opus,.ogg,.m4a,.mkv,.wma,.aiff,.ape" multiple hidden>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <script src="/static/icons.js"></script>
 <script src="/static/app.js"></script>
@@ -136,5 +141,9 @@
 <script src="/static/mini.js"></script>
 <script src="/static/cover.js"></script>
 <script src="/static/editor.js"></script>
+<script src="/static/deco.js"></script>
+<script src="/static/recap.js"></script>
+<script src="/static/dj.js"></script>
+<script src="/static/tapes.js"></script>
 </body>
 </html>

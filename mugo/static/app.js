@@ -50,9 +50,11 @@ const api = {
 const S = { songs: [], byId: {}, playlists: [], sig: '', route: { name: 'home', arg: null }, search: '', dataDir: '' };
 const ready = s => s && s.status === 'ready';
 const thumb = s => s && s.thumb ? `/media/thumb/${s.id}?v=${s.thumbVer || 0}` : '';
-const artHTML = (s, cls = '') => s && s.thumb
+const artBase = (s, cls = '') => s && s.thumb
   ? `<img class="${cls}" src="${thumb(s)}" alt="" loading="lazy" draggable="false">`
   : `<div class="noart ${cls}">${icon('music')}</div>`;
+/** cover art, wrapped with its decoration (frame + motion) when the song has one */
+const artHTML = (s, cls = '') => s && s.deco && window.Deco ? Deco.wrap(s, artBase(s, cls)) : artBase(s, cls);
 
 async function refresh(force = false) {
   let data;
@@ -141,8 +143,12 @@ let currentList = [];  // ids of the list currently shown (play context)
 
 function render(animate) {
   const r = S.route;
+  if (r.name !== 'tapes') window.Tapes?.unmount();
   if (r.name === 'editor') {
     Studio.mount(view, r.arg, animate);
+  } else if (r.name === 'tapes' && window.Tapes) {
+    Studio.unmount?.();
+    Tapes.mount(view, animate);
   } else {
     Studio.unmount?.();
     let html = '';
@@ -153,9 +159,12 @@ function render(animate) {
       case 'downloads': html = viewDownloads(); break;
       case 'playlist': html = viewPlaylist(r.arg); break;
       case 'search': html = viewSearch(); break;
+      case 'recap': html = Recap.viewHTML(r.arg); break;
       default: html = viewHome();
     }
     view.innerHTML = html;
+    if (r.name === 'recap') Recap.afterRender(view, r.arg);
+    if (r.name === 'home' || !r.name) Recap.fillBanner($('#recapBanner'));
   }
   if (animate) { view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
   else $$('.stagger', view).forEach(el => el.classList.remove('stagger'));
@@ -262,6 +271,7 @@ function viewHome() {
         <div class="stat" style="--i:2"><b>${S.playlists.length}</b><span>playlists</span></div>
         <div class="stat" style="--i:3"><b>${total >= 3600 ? (total / 3600).toFixed(1) + 'h' : Math.round(total / 60) + 'm'}</b><span>of music</span></div>
       </div></div>
+    <div id="recapBanner"></div>
     ${speedDial()}
     ${quick.length ? `<div class="section-head"><h2>Jump back in</h2></div><div class="quick stagger">${quick.map((s, i) => `
       <div class="quick-item" style="--i:${i}" data-id="${s.id}" data-ctx="quick">${artHTML(s)}<div class="t">${esc(s.title)}</div>
@@ -568,6 +578,7 @@ function songMenu(id, x, y) {
   );
   items.push({ icon: 'edit', label: 'Rename…', action: () => renameSong(id) });
   items.push({ icon: 'palette', label: 'Edit cover art…', action: () => CoverEditor.open(id) });
+  items.push({ icon: 'sparkles', label: 'Decorate…', action: () => Deco.open(id) });
   items.push({ icon: 'image', label: 'Replace cover with an image…', action: () => pickCover(id) });
   if (r) items.push(s.pinned ? { icon: 'pin', label: 'Unpin from Speed dial', action: () => setPinned(id, false) }
                              : { icon: 'pin', label: 'Pin to Speed dial', action: () => setPinned(id, true) });
@@ -729,7 +740,7 @@ const Player = {
     updatePlayerMeta(true);
     markPlaying(); renderQueue(); this.save();
   },
-  play() { ensureAudioGraph(); audio.play().catch(() => {}); },
+  play() { ensureAudioGraph(); this.userStarted = true; audio.play().catch(() => {}); },
   pause() { audio.pause(); },
   toggle() { if (!this.current) { if (currentList.length) this.playList(currentList); return; } audio.paused ? this.play() : this.pause(); },
   next(auto = false) {
@@ -801,6 +812,26 @@ $('#pMute').onclick = () => { const s = store.get('vol', { v: .8 }); setVolume(s
 audio.addEventListener('play', syncPlayState);
 audio.addEventListener('pause', syncPlayState);
 audio.addEventListener('ended', () => Player.next(true));
+const heard = { id: null, acc: 0, last: 0 };
+function flushHeard() {
+  if (heard.id && heard.acc >= 1) {
+    const body = new Blob([JSON.stringify({ id: heard.id, seconds: Math.round(heard.acc * 10) / 10 })], { type: 'application/json' });
+    navigator.sendBeacon('/api/listen', body);
+  }
+  heard.acc = 0;
+}
+audio.addEventListener('timeupdate', () => {
+  const t = audio.currentTime, id = Player.current;
+  if (id !== heard.id) { flushHeard(); heard.id = id; heard.last = t; return; }
+  const dt = t - heard.last; heard.last = t;
+  if (!audio.paused && dt > 0 && dt < 2) heard.acc += dt;    // skips and seeks don't count
+  if (heard.acc >= 30) flushHeard();
+});
+audio.addEventListener('pause', flushHeard);
+window.addEventListener('pagehide', () => {
+  flushHeard();
+  if (!nativeApi()) navigator.sendBeacon('/api/app/bye', new Blob(['{}'], { type: 'application/json' }));   // browser window closed → MuGo quits
+});
 audio.addEventListener('error', () => { if (Player.current) { toast("Couldn't play this file", { error: true, sub: S.byId[Player.current]?.title }); } });
 audio.addEventListener('playing', () => {
   if (!Player.counted && Player.current) { Player.counted = true; api.played(Player.current).catch(() => {}); }
@@ -834,12 +865,14 @@ function updatePlayerMeta(changed) {
   if (!s) { $('#pTitle').textContent = 'Nothing playing'; $('#pArtist').textContent = 'Paste a link to get started'; img.removeAttribute('src'); return; }
   if (changed) { const t = $('#pTitle'); t.classList.remove('anim'); void t.offsetWidth; t.classList.add('anim'); }
   $('#pTitle').textContent = s.title; $('#pArtist').textContent = s.artist || 'Unknown artist';
+  if (window.Deco && (changed || s.deco !== updatePlayerMeta.lastDeco)) { updatePlayerMeta.lastDeco = s.deco; Deco.apply($('#pArt'), s); Deco.apply($('.np-art-wrap'), s); }
   if (s.thumb) { if (img.getAttribute('src') !== thumb(s)) img.src = thumb(s); } else img.removeAttribute('src');
   $('#pLike').classList.toggle('on', !!s.liked); $('#pLike').innerHTML = icon(s.liked ? 'heartFill' : 'heart');
   $('.np-title').textContent = s.title; $('.np-artist').textContent = s.artist || 'Unknown artist';
   if (s.thumb) { $('.np-art').src = thumb(s); $('.np-bg img').src = thumb(s); }
   if (changed) {
     pushStatus();
+    window.DJ?.onSong(s);
     if (s.thumb) extractColor(thumb(s)); else setDyn([167, 139, 250], [244, 114, 182]);
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist || '', album: 'MuGo',
@@ -907,7 +940,7 @@ let actx, analyser, freq, beatAn, beatBins;
 function ensureAudioGraph() {
   if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
   try {
-    actx = new (window.AudioContext || window.webkitAudioContext)();
+    actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });  // bigger buffers = no crackles
     const src = actx.createMediaElementSource(audio);
     analyser = actx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = .8;
     src.connect(analyser); analyser.connect(actx.destination);
@@ -945,7 +978,11 @@ function drawViz() {
 }
 
 /* ---------------- aggressive shakes ---------------- */
+/** Cover shakes settings: how hard, what it reacts to, how it moves, beat flash, whole-screen shake */
+const SHAKE_DEF = { power: 1, drive: 'beats+', style: 'shake', flash: true, screen: true };
+const shakeCfg = { ...SHAKE_DEF, ...store.get('shakeCfg', {}) };
 const shake = {
+  flash: 0,
   on: store.get('shakes', false), kickHist: [], fluxHist: [], prevMag: null, lastKick: 0, lastHit: 0, lastT: 0,
   loud: 0, x: 0, y: 0, r: 0, z: 0, vx: 0, vy: 0, vr: 0, vz: 0,
 };
@@ -998,12 +1035,14 @@ function shakeFrame() {
       shake.vx += Math.cos(ang) * power * size * 520; shake.vy += Math.sin(ang) * power * size * 400;
       shake.vr += (Math.random() < .5 ? -1 : 1) * power * size * 95; shake.vz += power * size * 1.6;
     };
-    if (k) { shake.lastKick = now; kickImpulse(k, 1); }
-    if (hit && !k) { shake.lastHit = now; kickImpulse(hit, .35); }
+    const P = shakeCfg.power;
+    if (k) { shake.lastKick = now; kickImpulse(k, P); shake.flash = Math.max(shake.flash, .6 + .4 * k); }
+    if (hit && !k && shakeCfg.drive !== 'beats') { shake.lastHit = now; kickImpulse(hit, .35 * P); shake.flash = Math.max(shake.flash, .35 * hit); }
   }
 
   // smooth sway that grows with loudness (layered sines = organic, never repeats exactly)
-  const t = now / 1000, L = playing ? Math.max(0, shake.loud - .08) * 1.6 : 0;
+  const sway = shakeCfg.drive === 'beats' ? 0 : shakeCfg.drive === 'all' ? 2.2 : 1;
+  const t = now / 1000, L = playing ? Math.max(0, shake.loud - .08) * 1.6 * sway * shakeCfg.power : 0;
   const tx = (Math.sin(t * 1.3) + .6 * Math.sin(t * 2.7 + 1.3)) * L * 7;
   const ty = (Math.sin(t * 1.1 + 2) + .6 * Math.sin(t * 2.3 + .4)) * L * 5;
   const tr = Math.sin(t * .9 + .7) * L * 1.4;
@@ -1015,15 +1054,24 @@ function shakeFrame() {
   shake.vr += (-K * (shake.r - tr) - C * shake.vr) * dt; shake.r += shake.vr * dt;
   shake.vz += (-KZ * shake.z - CZ * shake.vz) * dt; shake.z += shake.vz * dt;
   const cl = (v, m) => Math.max(-m, Math.min(m, v));
-  const x = cl(shake.x, 18), y = cl(shake.y, 14), r = cl(shake.r, 3), z = cl(shake.z, .07);
-  wrap.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${r.toFixed(2)}deg) scale(${(1 + z).toFixed(4)})`;
-  body.style.transform = `translate(${(x * .12).toFixed(2)}px, ${(y * .12).toFixed(2)}px)`;
+  const P = Math.max(.3, shakeCfg.power);
+  const x = cl(shake.x, 18 * P), y = cl(shake.y, 14 * P), r = cl(shake.r, 3 * P), z = cl(shake.z, .07 * P);
+  const f = n => n.toFixed(3);
+  wrap.style.transform = {
+    shake: `translate(${f(x)}px, ${f(y)}px) rotate(${f(r)}deg) scale(${f(1 + z)})`,
+    bounce: `translateY(${f(-Math.abs(y) * .7)}px) scale(${f(1 + z * 2.2 + Math.abs(x) / 160)})`,
+    tilt: `perspective(900px) rotateX(${f(y * .9)}deg) rotateY(${f(-x * 1.1)}deg) scale(${f(1 + z)})`,
+    wobble: `rotate(${f(r * 2.2)}deg) skew(${f(x * .3)}deg, ${f(y * .25)}deg) scale(${f(1 + z)})`,
+  }[shakeCfg.style] || '';
+  body.style.transform = shakeCfg.screen ? `translate(${f(x * .12)}px, ${f(y * .12)}px)` : '';
+  shake.flash *= .88;
+  if (shakeCfg.flash && shake.flash > .02) $('.np-glow').style.opacity = Math.min(1, .45 + shake.flash * .7);
 }
 function setShakes(v) {
   shake.on = v; store.set('shakes', v);
   $('#shakeToggle').classList.toggle('on', v); $('#np').classList.toggle('shaking', v);
 }
-$('#shakeToggle').onclick = () => { setShakes(!shake.on); toast(shake.on ? 'Aggressive shakes ON 💥' : 'Aggressive shakes off', { sub: shake.on ? 'The artwork moves with the music' : '' }); };
+$('#shakeToggle').onclick = () => { setShakes(!shake.on); toast(shake.on ? 'Cover shakes on 💥' : 'Cover shakes off', { sub: shake.on ? 'Customise them in ⚙ Settings' : '' }); };
 setShakes(shake.on);
 
 /* ---------------- mini player ---------------- */
@@ -1047,7 +1095,7 @@ window.MuGoRemote = {
 // The desktop app itself watches which window is in front and shows the mini player when you're
 // away; the page only tells it whether a song is loaded and whether the mini player is wanted.
 let pickingFile = false;
-function pushStatus() { const n = nativeApi(); if (n) n.status(!!Player.current, store.get('miniPlayer', true)); }
+function pushStatus() { const n = nativeApi(); if (n) n.status(!!Player.current, store.get('miniPlayer', true), store.get('trayOnClose', false)); }
 window.addEventListener('pywebviewready', pushStatus);
 setInterval(pushStatus, 4000);
 let pipWin = null;
@@ -1071,31 +1119,77 @@ $('#pMini').onclick = openMini;
 
 /* ---------------- settings ---------------- */
 const fmtBytes = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b > 1e6 ? Math.round(b / 1e6) + ' MB' : Math.round(b / 1e3) + ' KB';
-async function openSettings() {
+async function openSettings(scrollTo) {
   let info = null; try { info = await req('GET', '/api/storage'); } catch {}
-  const row = (title, sub, ctl) => `<div class="opt-row"><div><b>${title}</b><small>${sub}</small></div>${ctl}</div>`;
+  const row = (title, sub, ctl, cls = '') => `<div class="opt-row ${cls}"><div><b>${title}</b><small>${sub}</small></div>${ctl}</div>`;
   const toggle = (k, on) => `<button class="switch-btn ${on ? 'on' : ''}" data-set="${k}" role="switch" aria-checked="${on}"><i></i></button>`;
-  modalEl.innerHTML = `<div class="modal settings"><h3>Settings</h3><p>MuGo keeps everything on this computer.</p>
-    ${row('Mini player', 'Show a small player when MuGo is minimised, in the background or closed to the tray', toggle('miniPlayer', store.get('miniPlayer', true)))}
-    ${row('Aggressive shakes', 'Artwork shakes on the beat in full-screen Now Playing', toggle('shakes', shake.on))}
+  const seg = (k, opts) => `<div class="seg-toggle" data-seg="${k}">${opts.map(([v, l]) => `<button data-v="${v}" class="${shakeCfg[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  modalEl.innerHTML = `<div class="modal settings"><div class="set-head"><h3>Settings</h3><button class="icon-btn" data-x title="Close">${icon('close')}</button></div>
+    <div class="set-body">
+    <h4 class="set-h">Playback</h4>
+    ${row('Keep playing after closing', 'Closing the window keeps the music going in the tray. Off = closing quits MuGo completely', toggle('trayOnClose', store.get('trayOnClose', false)))}
+    ${row('Mini player', 'A small player in the corner when MuGo is minimised or behind another app', toggle('miniPlayer', store.get('miniPlayer', true)))}
+    <h4 class="set-h">Fun</h4>
+    ${row('Tape mode', 'Adds a Tape table: every song is a 3D cassette you drag around and load into a cassette player to play', toggle('tapeMode', store.get('tapeMode', false)))}
+    ${row('DJ hall show', 'Songs made with 16D + DJ hall play a live stage show: DJ, lights, speakers and a crowd', toggle('djShow', store.get('djShow', true)))}
+    <h4 class="set-h" id="setShakes">Cover shakes</h4>
+    ${row('Cover shakes', 'In full-screen Now Playing, the artwork moves with the music (or press X there)', toggle('shakes', shake.on))}
+    <div class="shake-opts ${shake.on ? '' : 'dim'}">
+      ${row('Intensity', 'From a gentle nudge to wild', `<div class="sp-slider"><span class="sel-label">soft</span><input type="range" min="0.3" max="2" step="0.05" value="${shakeCfg.power}" data-cfg="power"><span class="sel-label">wild</span></div>`)}
+      ${row('Reacts to', 'What makes it move', seg('drive', [['beats', 'Kick drums'], ['beats+', 'Beats + snares'], ['all', 'Everything']]))}
+      ${row('Style', 'How it moves', seg('style', [['shake', 'Shake'], ['bounce', 'Bounce'], ['tilt', 'Tilt'], ['wobble', 'Wobble']]))}
+      ${row('Beat flash', 'The glow behind the artwork flashes on hits', toggle('flash', shakeCfg.flash))}
+      ${row('Screen shake', 'The whole view moves a little on big hits', toggle('screen', shakeCfg.screen))}
+      ${row('Try it', 'Opens full-screen Now Playing', `<button class="btn" data-set="tryShakes">${icon('bolt')}<span>Open</span></button>`)}
+    </div>
     <h4 class="set-h">Storage</h4>
     ${info ? row('Your library', `${info.songs} songs · music ${fmtBytes(info.audio)} · covers ${fmtBytes(info.thumbs)} · temporary files ${fmtBytes(info.cache)}`,
       `<button class="btn" data-set="clean">${icon('trash')}<span>Clean up</span></button>`) : ''}
     ${row('Library folder', esc(info?.path || ''), `<button class="btn" data-set="folder">${icon('folder')}<span>Open</span></button>`)}
-    <div class="modal-actions"><button class="btn primary" data-x>Done</button></div></div>`;
+    </div></div>`;
   modalEl.hidden = false;
+  if (scrollTo) modalEl.querySelector('#' + scrollTo)?.scrollIntoView();
+  const saveCfg = () => { store.set('shakeCfg', shakeCfg); };
+  modalEl.oninput = e => { const k = e.target.dataset.cfg; if (k) { shakeCfg[k] = +e.target.value; saveCfg(); } };
   modalEl.onclick = async e => {
-    const b = e.target.closest('[data-set], [data-x]');
+    const b = e.target.closest('[data-set], [data-x], [data-seg] button');
     if (e.target === modalEl || b?.hasAttribute('data-x')) { modalEl.hidden = true; return; }
     if (!b) return;
-    const k = b.dataset.set;
-    if (k === 'miniPlayer') { const v = !store.get('miniPlayer', true); store.set('miniPlayer', v); b.classList.toggle('on', v); pushStatus(); toast(v ? 'Mini player on' : 'Mini player off'); }
-    if (k === 'shakes') { setShakes(!shake.on); b.classList.toggle('on', shake.on); }
+    if (b.parentElement?.dataset.seg) { const k = b.parentElement.dataset.seg; shakeCfg[k] = b.dataset.v; saveCfg(); b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
+    const k = b.dataset.set, flip = (key, def) => { const v = !store.get(key, def); store.set(key, v); b.classList.toggle('on', v); return v; };
+    if (k === 'trayOnClose') { const v = flip('trayOnClose', false); pushStatus(); toast(v ? 'Closing keeps the music playing' : 'Closing quits MuGo', { sub: v ? 'Quit from the tray icon (near the clock)' : '' }); }
+    if (k === 'miniPlayer') { const v = flip('miniPlayer', true); pushStatus(); toast(v ? 'Mini player on' : 'Mini player off'); }
+    if (k === 'tapeMode') { const v = flip('tapeMode', false); syncTapeNav(); toast(v ? 'Tape mode on 📼' : 'Tape mode off', { sub: v ? 'Find your Tape table in the sidebar' : '' }); }
+    if (k === 'djShow') { const v = flip('djShow', true); toast(v ? 'DJ hall show on 🎧' : 'DJ hall show off'); }
+    if (k === 'shakes') { setShakes(!shake.on); b.classList.toggle('on', shake.on); modalEl.querySelector('.shake-opts').classList.toggle('dim', !shake.on); }
+    if (k === 'flash' || k === 'screen') { shakeCfg[k] = !shakeCfg[k]; saveCfg(); b.classList.toggle('on', shakeCfg[k]); }
+    if (k === 'tryShakes') { modalEl.hidden = true; if (!shake.on) setShakes(true); if (Player.current) openNP(); else toast('Play a song first'); }
     if (k === 'clean') { const r = await req('POST', '/api/storage/clean'); toast('Cleaned up', { sub: `Temporary files: ${fmtBytes(r.cache)}` }); openSettings(); }
     if (k === 'folder') req('POST', '/api/storage/open').catch(() => toast('Could not open the folder', { error: true }));
   };
 }
-$('#settingsBtn').onclick = openSettings;
+function syncTapeNav() { $('#navTapes').hidden = !store.get('tapeMode', false); if (!store.get('tapeMode', false) && S.route.name === 'tapes') location.hash = '#/'; }
+syncTapeNav();
+$('#settingsBtn').onclick = () => openSettings();
+
+/* ---------------- import music files from this computer ---------------- */
+const MEDIA_EXT = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|webm|mp4|m4v|mov|mkv|avi|wma|aiff?|ape|wv|alac|3gp|amr)$/i;
+const isMedia = f => f.type.startsWith('audio/') || f.type.startsWith('video/') || MEDIA_EXT.test(f.name);
+async function importFiles(files) {
+  files = [...files].filter(isMedia);
+  if (!files.length) return toast('Those aren\'t music files', { error: true, sub: 'MP3, M4A, WAV, FLAC, OGG, OPUS, or videos (the audio is kept)' });
+  const fd = new FormData(); files.forEach(f => fd.append('files', f, f.name));
+  toast(`Adding ${files.length} file${files.length === 1 ? '' : 's'}…`, { sub: 'Reading titles, artists and cover art' });
+  try {
+    const r = await fetch('/api/import', { method: 'POST', body: fd }); const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Import failed');
+    if (j.skipped.length) toast(`Skipped ${j.skipped.length} file${j.skipped.length === 1 ? '' : 's'}`, { error: true, sub: j.skipped.slice(0, 3).join(', ') });
+    refresh(true);
+  } catch (e) { toast(e.message, { error: true }); }
+}
+const importInput = $('#importInput');
+$('#importBtn').onclick = () => { pickingFile = true; importInput.value = ''; importInput.click(); };
+importInput.onchange = () => importInput.files.length && importFiles(importInput.files);
 
 /* ---------------- custom cover images ---------------- */
 const coverInput = $('#coverInput');
@@ -1129,12 +1223,15 @@ function coverTarget(e) {
 }
 document.addEventListener('dragover', e => {
   if (!isFileDrag(e)) return;
+  e.preventDefault();   // music files can be dropped anywhere
   const t = coverTarget(e); $$('.cover-drop').forEach(x => x !== t?.el && x.classList.remove('cover-drop'));
   if (t?.id) { e.preventDefault(); t.el.classList.add('cover-drop'); }
 });
 document.addEventListener('drop', e => {
   if (!isFileDrag(e)) return;
   const t = coverTarget(e); $$('.cover-drop').forEach(x => x.classList.remove('cover-drop'));
+  const media = [...e.dataTransfer.files].filter(isMedia);
+  if (media.length) { e.preventDefault(); e.stopPropagation(); $('#dropHint').hidden = true; return importFiles(media); }
   if (!t?.id) return;
   e.preventDefault(); e.stopPropagation();
   const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));

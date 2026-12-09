@@ -850,6 +850,9 @@ def update_song(sid):
     body = request.json or {}
     with lib.lock:
         song = lib.songs.get(sid) or abort(404)
+        if "deco" in body:
+            d = body["deco"] if isinstance(body["deco"], dict) else {}
+            song["deco"] = {k: str(v)[:24] for k, v in d.items() if k in ("frame", "fx", "color")} or None
         for k in ("title", "artist", "liked", "hidden", "pinned"):
             if k in body:
                 song[k] = body[k]
@@ -867,7 +870,247 @@ def played(sid):
     hours[time.localtime().tm_hour] += 1
     song["hours"] = hours
     lib.mark_dirty()
+    log_history({"ev": "play", "id": sid})
     return jsonify(ok=True)
+
+
+# ---------------- listening history (for recaps) ----------------
+HISTORY = DATA_DIR / "history.jsonl"
+_hist_lock = threading.Lock()
+
+
+def log_history(entry: dict) -> None:
+    sid = entry.get("id")
+    song = lib.songs.get(sid) or {}
+    root = song
+    for _ in range(20):                          # versions count towards their original song
+        if root.get("parent") in lib.songs:
+            root = lib.songs[root["parent"]]
+        else:
+            break
+    entry = {"t": round(now(), 1), **entry, "title": song.get("title", ""), "artist": song.get("artist", ""),
+             "root": root.get("id", sid), "edit": song.get("source") == "edit"}
+    try:
+        with _hist_lock, open(HISTORY, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"[MuGo] history: {e}")
+
+
+@app.post("/api/listen")
+def listen():
+    """The player reports how many seconds of a song were actually heard."""
+    body = request.json or {}
+    sid, sec = body.get("id"), float(body.get("seconds") or 0)
+    if sid in lib.songs and 0 < sec <= 3600:
+        log_history({"ev": "listen", "id": sid, "s": round(sec, 1)})
+    return jsonify(ok=True)
+
+
+def read_history(start: float, end: float) -> list:
+    out = []
+    try:
+        with open(HISTORY, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if start <= e.get("t", 0) < end:
+                    out.append(e)
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def period_range(period: str):
+    """'2026' → the year, '2026-11' → that month (local time)."""
+    import datetime as dt
+    if re.fullmatch(r"\d{4}", period):
+        y = int(period)
+        a, b = dt.datetime(y, 1, 1), dt.datetime(y + 1, 1, 1)
+    elif re.fullmatch(r"\d{4}-\d{2}", period):
+        y, m = map(int, period.split("-"))
+        a = dt.datetime(y, m, 1)
+        b = dt.datetime(y + (m == 12), m % 12 + 1, 1)
+    else:
+        raise ValueError("bad period")
+    return a.timestamp(), b.timestamp()
+
+
+@app.get("/api/recap/<period>")
+def recap(period):
+    """Everything a monthly / yearly recap shows, computed from the listening history."""
+    import datetime as dt
+    from collections import Counter, defaultdict
+    try:
+        start, end = period_range(period)
+    except ValueError:
+        abort(400)
+    ev = read_history(start, end)
+    listens = [e for e in ev if e.get("ev") == "listen"]
+    plays = [e for e in ev if e.get("ev") == "play"]
+    secs = sum(e.get("s", 0) for e in listens)
+    by_song, title = defaultdict(float), {}
+    for e in listens:
+        by_song[e["root"]] += e.get("s", 0)
+        if e["root"] in lib.songs and not lib.songs[e["root"]].get("parent"):
+            title[e["root"]] = (lib.songs[e["root"]]["title"], lib.songs[e["root"]].get("artist", ""))
+        elif e["root"] not in title:
+            title[e["root"]] = (e.get("title", ""), e.get("artist", ""))
+    play_count = Counter(e["root"] for e in plays)
+    top_songs = [{"id": k, "title": title[k][0], "artist": title[k][1], "minutes": round(v / 60, 1),
+                  "plays": play_count.get(k, 0), "thumb": bool(lib.songs.get(k, {}).get("thumb"))}
+                 for k, v in sorted(by_song.items(), key=lambda kv: -kv[1])[:50]]
+    by_artist = defaultdict(float)
+    for e in listens:
+        if e.get("artist"):
+            by_artist[e["artist"]] += e.get("s", 0)
+    top_artists = [{"name": k, "minutes": round(v / 60, 1)} for k, v in sorted(by_artist.items(), key=lambda kv: -kv[1])[:5]]
+    hours, days, weekdays, months = [0.0] * 24, defaultdict(float), [0.0] * 7, [0.0] * 12
+    for e in listens:
+        d = dt.datetime.fromtimestamp(e["t"])
+        hours[d.hour] += e.get("s", 0) / 60
+        days[d.date().isoformat()] += e.get("s", 0) / 60
+        weekdays[d.weekday()] += e.get("s", 0) / 60
+        months[d.month - 1] += e.get("s", 0) / 60
+    streak = best = 0
+    prev = None
+    for day in sorted(days):
+        cur = dt.date.fromisoformat(day)
+        streak = streak + 1 if prev and (cur - prev).days == 1 else 1
+        best, prev = max(best, streak), cur
+    big = max(days.items(), key=lambda kv: kv[1]) if days else None
+    added = [s for s in lib.songs.values() if start <= s.get("added", 0) < end]
+    return jsonify(
+        period=period, minutes=round(secs / 60), songs=len(by_song), plays=len(plays),
+        topSongs=top_songs, topArtists=top_artists, hours=[round(h, 1) for h in hours],
+        weekdays=[round(w, 1) for w in weekdays], months=[round(m, 1) for m in months],
+        days=len(days), streak=best, bigDay=({"date": big[0], "minutes": round(big[1])} if big else None),
+        added=sum(1 for s in added if s["source"] != "edit"), edits=sum(1 for s in added if s["source"] == "edit"),
+        editPlays=sum(1 for e in plays if e.get("edit")),
+    )
+
+
+@app.get("/api/recaps")
+def recaps():
+    """Which recaps exist: months with listening (December is covered by the yearly recap) and years."""
+    import datetime as dt
+    months, years = set(), set()
+    for e in read_history(0, 1e12):
+        if e.get("ev") != "listen":
+            continue
+        d = dt.datetime.fromtimestamp(e["t"])
+        years.add(str(d.year))
+        if d.month != 12:
+            months.add(f"{d.year}-{d.month:02d}")
+    return jsonify(months=sorted(months, reverse=True), years=sorted(years, reverse=True))
+
+
+# ---------------- your own files ----------------
+PLAYABLE = {".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".oga", ".opus", ".webm"}   # play as they are
+IMPORTABLE = PLAYABLE | {".mp4", ".m4v", ".mov", ".mkv", ".avi", ".wma", ".aif", ".aiff", ".ape", ".wv", ".alac", ".3gp", ".amr"}
+
+
+def probe(path: Path) -> dict:
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)],
+                           capture_output=True, text=True, creationflags=flags, timeout=60)
+        return json.loads(r.stdout or "{}")
+    except Exception:
+        return {}
+
+
+def import_file(sid: str, src: Path, original_name: str) -> None:
+    """Read tags + cover art, convert only if browsers can't play it, then mark ready."""
+    song = lib.songs[sid]
+    try:
+        info = probe(src)
+        tags = {k.lower(): v for k, v in (info.get("format", {}).get("tags") or {}).items()}
+        streams = info.get("streams") or []
+        audio_st = next((st for st in streams if st.get("codec_type") == "audio"), None)
+        if not audio_st:
+            raise RuntimeError("this file has no audio")
+        title = tags.get("title") or Path(original_name).stem
+        song.update(title=title.strip()[:120], artist=(tags.get("artist") or tags.get("album_artist") or "").strip()[:80],
+                    duration=round(float(info.get("format", {}).get("duration") or 0), 2), album=tags.get("album", "")[:80])
+        # embedded cover art (mp3 / m4a / flac "attached pictures")
+        pic = next((st for st in streams if st.get("codec_type") == "video" and (st.get("disposition") or {}).get("attached_pic")), None)
+        if pic:
+            try:
+                _ff(["-loglevel", "error", "-i", str(src), "-map", f"0:{pic['index']}", "-frames:v", "1",
+                     "-vf", "scale='min(720,iw)':-2", str(THUMB_DIR / f"{sid}.jpg")])
+                song["thumb"] = True
+            except Exception:
+                pass
+        if src.suffix.lower() in PLAYABLE and not any(st.get("codec_type") == "video" and not (st.get("disposition") or {}).get("attached_pic") for st in streams):
+            final = src
+        else:   # video files and formats browsers can't play → audio-only .m4a (copied when it's already AAC)
+            final = src.with_suffix(".m4a") if src.suffix.lower() != ".m4a" else src.with_name(src.stem + ".a.m4a")
+            codec = ["-c:a", "copy"] if audio_st.get("codec_name") == "aac" else ["-c:a", "aac", "-b:a", "256k"]
+            _ff(["-loglevel", "error", "-i", str(src), "-map", f"0:{audio_st['index']}", "-vn", *codec, str(final)])
+            src.unlink(missing_ok=True)
+        song.update(file=final.name, status="ready", progress=100)
+        print(f"[MuGo] ✓ imported {original_name}")
+    except Exception as e:
+        song.update(status="error", error=f"Couldn't import {original_name}: {e}"[:300])
+    lib.save()
+
+
+@app.post("/api/import")
+def import_files():
+    """Add songs from files on this computer."""
+    added, skipped = [], []
+    for f in request.files.getlist("files"):
+        name = Path(f.filename or "song").name
+        ext = Path(name).suffix.lower()
+        if ext not in IMPORTABLE:
+            skipped.append(name)
+            continue
+        sid = "local-" + uuid.uuid4().hex[:10]
+        path = AUDIO_DIR / f"{sid}{ext}"
+        f.save(path)
+        song = new_song(sid, "", Path(name).stem[:120])
+        song.update(source="local", status="processing", originalName=name[:200])
+        with lib.lock:
+            lib.songs[sid] = song
+        added.append(song)
+        threading.Thread(target=import_file, args=(sid, path, name), daemon=True).start()
+    lib.save()
+    return jsonify(added=added, skipped=skipped)
+
+
+# a browser-window MuGo (no desktop app) shuts down shortly after its window is closed
+_bye_timer = None
+
+
+@app.post("/api/app/bye")
+def app_bye():
+    global _bye_timer
+    if NATIVE is None and not KEEP_RUNNING:
+        if _bye_timer:
+            _bye_timer.cancel()
+        _bye_timer = threading.Timer(6.0, _quit_if_no_window)
+        _bye_timer.daemon = True
+        _bye_timer.start()
+    return jsonify(ok=True)
+
+
+_last_seen = [0.0]
+
+
+@app.before_request
+def _seen():
+    if request.path == "/api/state":
+        _last_seen[0] = now()
+
+
+def _quit_if_no_window():
+    if now() - _last_seen[0] > 5:      # no window asked for the library since: nobody is using MuGo
+        print("[MuGo] window closed — quitting")
+        lib.save()
+        os._exit(0)
 
 
 @app.post("/api/songs/<sid>/retry")
@@ -1104,6 +1347,7 @@ def edit():
     song.update(
         artist=src.get("artist", ""), source="edit", parent=src["id"], status="processing",
         thumb=src.get("thumb", False), tags=clean_tags(body.get("tags")),
+        scene="dj" if "DJ hall" in clean_tags(body.get("tags")) else None,
     )
     if src.get("thumb"):
         shutil.copy(THUMB_DIR / f"{src['id']}.jpg", THUMB_DIR / f"{new_id}.jpg")
@@ -1169,7 +1413,8 @@ def edit_upload():
     except ValueError:
         tags = []
     song.update(artist=src.get("artist", ""), source="edit", parent=src["id"], status="ready", progress=100,
-                file=out.name, duration=round(duration, 2), thumb=src.get("thumb", False), tags=clean_tags(tags))
+                file=out.name, duration=round(duration, 2), thumb=src.get("thumb", False), tags=clean_tags(tags),
+                scene="dj" if "DJ hall" in clean_tags(tags) else None)
     if src.get("thumb"):
         shutil.copy(THUMB_DIR / f"{src['id']}.jpg", THUMB_DIR / f"{new_id}.jpg")
     with lib.lock:
@@ -1232,6 +1477,8 @@ def preview_file():
 
 # --------------------------------------------------------------------------
 NATIVE = None   # the desktop window (mugo/native.py) when running as an app
+KEEP_RUNNING = False   # --keep-running: don't quit when the browser window closes (dev / server use)
+TRAY_ICON = None
 
 
 @app.post("/api/app/show")
@@ -1289,7 +1536,8 @@ def open_app_window(url: str):
     for exe in candidates:
         if exe.exists():
             try:
-                subprocess.Popen([str(exe), f"--app={url}", "--window-size=1360,880"],
+                from mugo.native import BACKGROUND_FLAGS
+                subprocess.Popen([str(exe), f"--app={url}", "--window-size=1360,880", *BACKGROUND_FLAGS.split()],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return
             except Exception:
@@ -1306,8 +1554,10 @@ def main():
     ap.add_argument("--browser-tab", action="store_true", help="open a normal browser tab, not an app window")
     ap.add_argument("--tray", action="store_true", help="run from a system-tray icon")
     ap.add_argument("--native", action="store_true", help="open as a desktop app window (default for the .exe)")
+    ap.add_argument("--keep-running", action="store_true", help="keep serving after the browser window closes")
     args = ap.parse_args()
-    global NATIVE
+    global NATIVE, KEEP_RUNNING
+    KEEP_RUNNING = args.keep_running or args.no_browser
 
     windowed = sys.stdout is None or sys.stderr is None
     if windowed:  # windowed .exe has no console: log to a file instead
@@ -1378,9 +1628,16 @@ def main():
         if args.tray or windowed:
             threading.Thread(target=_tray_safe, args=(show, on_quit), daemon=True).start()
         try:
-            NATIVE.run()            # blocks until "Quit MuGo"
+            NATIVE.run()            # blocks until the window is closed / "Quit MuGo"
             lib.save()
-            return
+            print("[MuGo] closed")
+            if TRAY_ICON is not None:
+                try:
+                    TRAY_ICON.stop()
+                except Exception:
+                    pass
+            sys.stdout.flush()
+            os._exit(0)             # nothing may keep MuGo running invisibly after you close it
         except Exception as e:      # e.g. WebView2 missing: carry on with the browser window
             print(f"[MuGo] native window failed ({e}); using a browser window instead")
             NATIVE = None
@@ -1437,7 +1694,9 @@ def _tray_loop(opener, on_quit=None):
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit MuGo", quit_app),
     )
-    pystray.Icon("MuGo", image, "MuGo — music", menu).run()
+    global TRAY_ICON
+    TRAY_ICON = pystray.Icon("MuGo", image, "MuGo — music", menu)
+    TRAY_ICON.run()
 
 
 def open_folder(path: Path):

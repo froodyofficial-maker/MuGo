@@ -23,12 +23,13 @@ const Spatial = (() => {
     small:     { label: 'Small room',     w: 4.5, h: 2.6, d: 4,  refl: .62, damp: 9500, tail: .7,  pre: .010, tailGain: .55 },
     studio:    { label: 'Empty studio',   w: 7,   h: 3.4, d: 6,  refl: .68, damp: 8500, tail: 1.3, pre: .018, tailGain: .7 },
     hall:      { label: 'Big empty hall', w: 18,  h: 8,   d: 24, refl: .74, damp: 7200, tail: 2.9, pre: .038, tailGain: .9 },
-    cathedral: { label: 'Cathedral',      w: 30,  h: 18,  d: 45, refl: .8,  damp: 6000, tail: 5.6, pre: .065, tailGain: 1.05 },
+    // a night-club hall: wide, low-ish ceiling, bass-heavy walls, punchy medium tail (replaces "Cathedral")
+    djhall:    { label: 'DJ hall',        w: 26,  h: 9,   d: 32, refl: .72, damp: 5200, tail: 2.4, pre: .045, tailGain: .95 },
   };
   const EAR_H = 1.2;  // ears are 1.2 m above the floor
   /* The room adds energy above the bass split, so after loudness matching the bass would sit
      lower. Measured shortfall (dB) at room amount 0 / 35 / 70 / 100 %, given back to the bass. */
-  const ROOM_BASS = { small: [0, 1.1, 2.5, 3.5], studio: [0, .9, 2.5, 3.5], hall: [0, 1, 2.9, 4.7], cathedral: [0, 1.4, 3.9, 6.1] };
+  const ROOM_BASS = { small: [0, 1.1, 2.5, 3.5], studio: [0, .9, 2.5, 3.5], hall: [0, 1, 2.9, 4.7], djhall: [0, 1.1, 3.2, 5.1] };
   function roomBassDb(room, amt) {
     const t = ROOM_BASS[room]; if (!t) return 0;
     const xs = [0, .35, .7, 1], a = Math.max(0, Math.min(1, amt));

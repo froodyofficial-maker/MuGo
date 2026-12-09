@@ -59,15 +59,17 @@ const Effects = (() => {
     const lfo = (hz, depth, target) => { const o = ctx.createOscillator(), g = G(depth); o.frequency.value = hz; o.connect(g).connect(target); o.start(); return { o, g }; };
     const shaper = drive => { const ws = ctx.createWaveShaper(), n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * drive); } ws.curve = c; ws.oversample = '4x'; return ws; };
     /** a stage with a dry path and a wet path mixed at its output */
-    const stage = () => { const s = { in: G(), out: G(), dry: G(1), wet: G(0) }; s.in.connect(s.dry).connect(s.out); s.wet.connect(s.out); return s; };
+    /** A stage with a dry path and a wet path. The wet path is only CONNECTED while the effect is on:
+        idle effects cost nothing (running them all the time overloaded the audio thread → glitches). */
+    const stage = () => { const s = { in: G(), feed: G(), out: G(), dry: G(1), wet: G(0), linked: false }; s.in.connect(s.dry).connect(s.out); s.wet.connect(s.out); return s; };
     const st = {};
 
     // vocals (karaoke): keep the sides and the bass, drop the centre
     st.voc = stage();
     {
       const sp = ctx.createChannelSplitter(2), l = G(.5), r = G(-.5), side = G(); side.channelCount = 1; side.channelCountMode = 'explicit';
-      st.voc.in.connect(sp); sp.connect(l, 0); sp.connect(r, 1); l.connect(side); r.connect(side);
-      const mono = G(); mono.channelCount = 1; mono.channelCountMode = 'explicit'; st.voc.in.connect(mono);
+      st.voc.feed.connect(sp); sp.connect(l, 0); sp.connect(r, 1); l.connect(side); r.connect(side);
+      const mono = G(); mono.channelCount = 1; mono.channelCountMode = 'explicit'; st.voc.feed.connect(mono);
       const low = LP(150), low2 = LP(150); mono.connect(low).connect(low2);
       const m = ctx.createChannelMerger(2), inv = G(-1);
       side.connect(m, 0, 0); side.connect(inv).connect(m, 0, 1); low2.connect(m, 0, 0); low2.connect(m, 0, 1);
@@ -76,7 +78,7 @@ const Effects = (() => {
     // EQ
     st.eq = EQ_BANDS.map(([t, f, q]) => BQ(t, f, q || null, 0));
     // drive
-    st.drv = stage(); { const pre = G(), sh = shaper(1), post = G(); st.drv.in.connect(pre).connect(sh).connect(post).connect(st.drv.wet); st.drv.pre = pre; st.drv.post = post; }
+    st.drv = stage(); { const pre = G(), sh = shaper(1), post = G(); st.drv.feed.connect(pre).connect(sh).connect(post).connect(st.drv.wet); st.drv.pre = pre; st.drv.post = post; }
     // bitcrush (worklet, loads asynchronously)
     st.cr = stage();
     (async () => {
@@ -84,41 +86,41 @@ const Effects = (() => {
         if (!workletReady.has(ctx)) workletReady.set(ctx, ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([CRUSH], { type: 'text/javascript' }))));
         await workletReady.get(ctx);
         st.cr.node = new AudioWorkletNode(ctx, 'mugo-crush', { outputChannelCount: [2] });
-        st.cr.in.connect(st.cr.node).connect(st.cr.wet);
+        st.cr.feed.connect(st.cr.node).connect(st.cr.wet);
         g.update(g.fx);
       } catch (e) { console.warn('bitcrush preview unavailable', e); }
     })();
     // radio / telephone band
     st.rad = stage(); { const a = HP(420), b = HP(420), c = LP(3300), d = LP(3300), up = G(dbGain(8)), sh = shaper(1), dn = G(dbGain(-2));
-      st.rad.in.connect(a).connect(b).connect(c).connect(d).connect(up).connect(sh).connect(dn).connect(st.rad.wet); }
+      st.rad.feed.connect(a).connect(b).connect(c).connect(d).connect(up).connect(sh).connect(dn).connect(st.rad.wet); }
     // lo-fi tape: filters + wobble + crackle
     st.lofi = stage(); {
       const hp = BQ('highpass', 40, -3.0103), lp = BQ('lowpass', 14000, -3.0103), dl = ctx.createDelay(.1); dl.delayTime.value = .006;
-      st.lofi.in.connect(hp).connect(lp).connect(dl).connect(st.lofi.wet);
+      st.lofi.feed.connect(hp).connect(lp).connect(dl).connect(st.lofi.wet);
       st.lofi.hp = hp; st.lofi.lp = lp; st.lofi.wow = lfo(.7, 0, dl.delayTime);
       st.lofi.crackle = G(0); st.lofi.crackle.connect(st.lofi.out);
       const n = ctx.sampleRate * 4, buf = ctx.createBuffer(2, n, ctx.sampleRate);
       for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = Math.random() > .99964 ? (Math.random() - .5) * 2 : 0; }
       const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
       const chp = BQ('highpass', 900, -3.0103), clp = BQ('lowpass', 7000, -3.0103);
-      src.connect(chp).connect(clp).connect(st.lofi.crackle); src.start();
+      src.connect(chp).connect(clp); src.start(); st.lofi.crackleSrc = clp;
     }
     // chorus: three slowly moving delays
     st.cho = stage(); st.cho.taps = [[.042, .002, .25], [.055, .0023, .4], [.067, .0018, .31]].map(([d, dep, hz]) => {
       const dl = ctx.createDelay(.2); dl.delayTime.value = d; lfo(hz, dep, dl.delayTime); const g = G(0);
-      st.cho.in.connect(dl).connect(g).connect(st.cho.wet); return g; });
+      st.cho.feed.connect(dl).connect(g).connect(st.cho.wet); return g; });
     // flanger: a very short moving delay with feedback
     st.fla = stage(); { const dl = ctx.createDelay(.05), fb = G(0); dl.delayTime.value = .003; st.fla.lfo = lfo(.35, 0, dl.delayTime);
-      st.fla.in.connect(dl); dl.connect(fb).connect(dl); dl.connect(st.fla.wet); st.fla.fb = fb; st.fla.dl = dl; }
+      st.fla.feed.connect(dl); dl.connect(fb).connect(dl); dl.connect(st.fla.wet); st.fla.fb = fb; st.fla.dl = dl; }
     // phaser: four moving all-pass filters
-    st.pha = stage(); { let node = st.pha.in; const ctl = G(1); const o = ctx.createOscillator(); o.frequency.value = .45; const dep = G(600); o.connect(dep).connect(ctl); o.start();
+    st.pha = stage(); { let node = st.pha.feed; const ctl = G(1); const o = ctx.createOscillator(); o.frequency.value = .45; const dep = G(600); o.connect(dep).connect(ctl); o.start();
       for (let i = 0; i < 4; i++) { const ap = BQ('allpass', 800, .7); ctl.connect(ap.frequency); node.connect(ap); node = ap; } node.connect(st.pha.wet); }
     // vibrato: moving delay, replaces the signal
-    st.vib = stage(); { const dl = ctx.createDelay(.1); dl.delayTime.value = .008; st.vib.lfo = lfo(5, 0, dl.delayTime); st.vib.in.connect(dl).connect(st.vib.wet); }
+    st.vib = stage(); { const dl = ctx.createDelay(.1); dl.delayTime.value = .008; st.vib.lfo = lfo(5, 0, dl.delayTime); st.vib.feed.connect(dl).connect(st.vib.wet); }
     // tremolo: volume wobble
     st.trem = { in: G(), out: G() }; { const tg = G(1); st.trem.in.connect(tg).connect(st.trem.out); st.trem.tg = tg; st.trem.lfo = lfo(5, 0, tg.gain); }
     // echo with feedback
-    st.echo = stage(); { const dl = ctx.createDelay(2), fb = G(.35); dl.delayTime.value = .35; st.echo.in.connect(dl); dl.connect(fb).connect(dl); dl.connect(st.echo.wet); st.echo.dl = dl; st.echo.fb = fb; }
+    st.echo = stage(); { const dl = ctx.createDelay(2), fb = G(.35); dl.delayTime.value = .35; st.echo.feed.connect(dl); dl.connect(fb).connect(dl); dl.connect(st.echo.wet); st.echo.dl = dl; st.echo.fb = fb; }
     // stereo width (mid/side)
     st.wid = { in: G(), out: G() }; { const sp = ctx.createChannelSplitter(2), m = ctx.createChannelMerger(2);
       st.wid.ll = G(1); st.wid.lr = G(0); st.wid.rl = G(0); st.wid.rr = G(1);
@@ -156,7 +158,12 @@ const Effects = (() => {
       pre, post, fx: fresh(),
       update(fx) {
         g.fx = fx;
-        const a = (stg, wet, dry = 1 - wet) => { set(stg.wet.gain, wet); set(stg.dry.gain, dry); };
+        const a = (stg, wet, dry = 1 - wet) => {
+          set(stg.wet.gain, wet); set(stg.dry.gain, dry);
+          const want = wet > 1e-4;
+          if (want && !stg.linked) { stg.in.connect(stg.feed); stg.linked = true; clearTimeout(stg.unlink); }
+          else if (!want && stg.linked) { clearTimeout(stg.unlink); stg.unlink = setTimeout(() => { try { stg.in.disconnect(stg.feed); } catch {} stg.linked = false; }, 250); }
+        };
         a(st.voc, fx.vocals * 1.4, 1 - fx.vocals); set(mk.vocals.gain, dbGain(makeup('vocals', fx.vocals)));
         st.eq.forEach((b, i) => set(b.gain, fx.eq[i] || 0));
         const d = fx.drive, preDb = 2 + 22 * d;
@@ -169,6 +176,8 @@ const Effects = (() => {
         const l = fx.lofi;
         set(st.lofi.hp.frequency, 40 + 160 * l); set(st.lofi.lp.frequency, 14000 - 10000 * l);
         set(st.lofi.wow.g.gain, l > .01 ? .0004 + .0026 * l : 0); set(st.lofi.crackle.gain, .5 * l);
+        if (l > .01 && !st.lofi.crackleOn) { st.lofi.crackleSrc.connect(st.lofi.crackle); st.lofi.crackleOn = true; }
+        else if (l <= .01 && st.lofi.crackleOn) { try { st.lofi.crackleSrc.disconnect(st.lofi.crackle); } catch {} st.lofi.crackleOn = false; }
         a(st.lofi, l > .01 ? 1 : 0, l > .01 ? 0 : 1); set(mk.lofi.gain, dbGain(makeup('lofi', l)));
         const ch = fx.chorus; st.cho.taps.forEach((tg, i) => set(tg.gain, [.45, .4, .35][i] * ch)); a(st.cho, ch > .01 ? .9 : 0, ch > .01 ? .72 : 1);
         set(mk.chorus.gain, dbGain(makeup('chorus', ch)));

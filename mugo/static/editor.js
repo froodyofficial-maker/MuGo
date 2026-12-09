@@ -21,7 +21,8 @@ const Studio = (() => {
     init() {
       if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
       try {
-        const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        // "playback" = larger audio buffers: smooth playback matters more here than instant response
+        const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
         const src = c.createMediaElementSource(pa);
         this.low = c.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 95;
         this.mid = c.createBiquadFilter(); this.mid.type = 'peaking'; this.mid.frequency.value = 250; this.mid.Q.value = 1;
@@ -42,7 +43,8 @@ const Studio = (() => {
         const mono = c.createGain(); mono.channelCount = 1; mono.channelCountMode = 'explicit'; mono.channelInterpretation = 'speakers';
         const lp = f => { const b = c.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; return b; };
         const back = lp(3200), back2 = lp(3200), shadow = lp(1300);
-        fxOut.connect(mono); mono.connect(back).connect(back2); mono.connect(shadow);
+        this.fxOut = fxOut; this.mono8 = mono;   // connected by route() only while classic 8D is on
+        mono.connect(back).connect(back2); mono.connect(shadow);
         const merger = c.createChannelMerger(2);
         this.ear = [0, 1].map(ch => {
           const g = { front: c.createGain(), back: c.createGain(), shadow: c.createGain() };
@@ -52,18 +54,31 @@ const Studio = (() => {
         });
         this.e8 = c.createGain(); this.e8.gain.value = 0; merger.connect(this.e8).connect(this.post);
         // 16D: binaural spatial graph (rebuilt when the room / bass settings change)
-        this.spIn = c.createGain(); fxOut.connect(this.spIn);
+        this.spIn = c.createGain();             // connected by route() only while 16D is on
         this.spMake = c.createGain(); this.spGate = c.createGain(); this.spGate.gain.value = 0;
         this.spMake.connect(this.spGate).connect(this.post);
         this.rebuildSpatial();
         this.post.connect(this.dry).connect(this.chain.post.input);
-        this.post.connect(this.delay).connect(this.hp).connect(this.conv).connect(this.wet).connect(this.chain.post.input);
+        this.delay.connect(this.hp).connect(this.conv).connect(this.wet).connect(this.chain.post.input);   // fed by route()
         this.chain.post.output.connect(c.destination);
         // auto level: like the saved file, effects change the sound but not the overall volume
         this.levelMatch = Spatial.makeMatcher(c, src, null, this.chain.level);
-        this.en = 0;
+        this.en = 0; this.links = {};
         this.update();
       } catch (e) { console.warn('live preview effects unavailable', e); this.ctx = null; }
+    },
+    /** Connect only the parts in use: an idle 16D head model (8 positional sources), classic 8D or
+        reverb costs nothing. Running them all the time overloaded the audio thread (glitches). */
+    route() {
+      if (!this.ctx) return;
+      const on = st.eightD !== 'off', bin = st.sp.engine === 'binaural';
+      const link = (key, want, from, to) => {
+        if (want && !this.links[key]) { from.connect(to); this.links[key] = true; }
+        else if (!want && this.links[key]) { try { from.disconnect(to); } catch {} this.links[key] = false; }
+      };
+      link('8d', on && !bin, this.fxOut, this.mono8);
+      link('16d', on && bin, this.fxOut, this.spIn);
+      link('rev', !!(st.reverb && REVERBS[st.reverb]) && !(on && bin), this.post, this.delay);
     },
     /** Same recipe as the server: decorrelated pink-noise tails with an exponential decay, lowpassed. */
     ir(name) {
@@ -89,6 +104,7 @@ const Studio = (() => {
     },
     update() {
       if (!this.ctx || !st) return;
+      this.route();
       const warm = st.warm, t = this.ctx.currentTime;
       this.low.gain.setTargetAtTime(warm ? 5 : 0, t, .05);
       this.mid.gain.setTargetAtTime(warm ? 1.5 : 0, t, .05);
@@ -165,7 +181,7 @@ const Studio = (() => {
     stop();
     st = {
       id, song, dur: song.duration || 0, peaks: null, segs: [], sel: null, hist: [], fut: [],
-      zoom: 1, speedV: .8, fx: Effects.fresh(), fxTab: 'tone', eightD: 'off', eightDPeriod: 8, sp: (() => { const v = { ...Spatial.DEFAULTS, room: 'studio', roomAmt: .7, ...store.get('spatial', {}) }; if (v.width === .35) v.width = .6; /* .35 was the old default: keep more of the stereo image */ return v; })(), pitch: store.get('studioPitch', 'vinyl'), semitones: 0, warm: false, reverb: '', reverbAmount: .7, fadeIn: 0, fadeOut: 0, playhead: 0, titleTouched: false, hover: null,
+      zoom: 1, speedV: .8, fx: Effects.fresh(), fxTab: 'tone', eightD: 'off', eightDPeriod: 8, sp: (() => { const v = { ...Spatial.DEFAULTS, room: 'studio', roomAmt: .7, ...store.get('spatial', {}) }; if (v.room === 'cathedral') v.room = 'djhall'; /* Cathedral became DJ hall */ if (v.width === .35) v.width = .6; /* .35 was the old default: keep more of the stereo image */ return v; })(), pitch: store.get('studioPitch', 'vinyl'), semitones: 0, warm: false, reverb: '', reverbAmount: .7, fadeIn: 0, fadeOut: 0, playhead: 0, titleTouched: false, hover: null,
     };
     renderShell();
     load();
@@ -335,7 +351,7 @@ const Studio = (() => {
             <div class="opt-row sp-bin"><div><b>Height</b><small>Rises above and dips below your ears</small></div><div class="sp-slider"><span class="sel-label">flat</span><input type="range" min="0" max="100" step="5" data-s="spHeight" style="width:150px"><span class="sel-label">high</span><b data-s="spHeightVal"></b></div></div>
             <div class="opt-row sp-bin"><div><b>Width</b><small>Keeps some of the song's stereo spread</small></div><div class="sp-slider"><span class="sel-label">point</span><input type="range" min="0" max="100" step="5" data-s="spWidth" style="width:150px"><span class="sel-label">wide</span><b data-s="spWidthVal"></b></div></div>
             <div class="opt-row sp-bin"><div><b>Room</b><small>The space you're standing in</small></div>
-              <div class="seg-toggle" data-s="spRoom"><button data-v="none">None</button><button data-v="small">Small room</button><button data-v="studio">Empty room</button><button data-v="hall">Big empty hall</button><button data-v="cathedral">Cathedral</button></div></div>
+              <div class="seg-toggle" data-s="spRoom"><button data-v="none">None</button><button data-v="small">Small room</button><button data-v="studio">Empty room</button><button data-v="hall">Big empty hall</button><button data-v="djhall">DJ hall</button></div></div>
             <div class="opt-row sp-bin"><div><b>Room amount</b><small>Echoes from the walls, floor and ceiling, plus the room's tail</small></div><div class="sp-slider"><span class="sel-label">dry</span><input type="range" min="0" max="100" step="5" data-s="spRoomAmt" style="width:150px"><span class="sel-label">roomy</span><b data-s="spRoomAmtVal"></b></div></div>
             <div class="opt-row sp-bin"><div><b>Keep bass centred</b><small>Bass stays solid in the middle, like pro 16D mixes</small></div><div class="seg-toggle" data-s="spBass"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
           </div>
@@ -639,7 +655,7 @@ const Studio = (() => {
       if (spatialOn()) {
         const out = await render3D(segs, txt => { if (q('hifi')) b.innerHTML = `<span class="mini-bar indet" style="width:60px"><div></div></span><span>${txt}</span>`; });
         if (!q('hifi')) return;
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
         const src = ctx.createBufferSource(); src.buffer = out; src.connect(ctx.destination);
         hqBuf = { ctx, src, t0: ctx.currentTime + .05 }; src.start(hqBuf.t0); dur = out.duration;
         src.onended = () => { if (hqBuf && hqBuf.src === src) hqStop(); };
@@ -1024,6 +1040,7 @@ const Studio = (() => {
     if (k.some(s => s.speed < 1)) t.push(st.pitch === 'vinyl' ? 'slowed' : 'slower');
     if (k.some(s => s.speed > 1)) t.push('sped up');
     if (st.eightD !== 'off') t.push(st.sp.engine === 'binaural' ? '16D' : '8D');
+    if (st.eightD !== 'off' && st.sp.engine === 'binaural' && st.sp.room === 'djhall') t.push('DJ hall');
     if (st.reverb) t.push('reverb');
     if (st.semitones) t.push(`${st.semitones > 0 ? '+' : ''}${st.semitones} st`);
     if (st.warm) t.push('warm');

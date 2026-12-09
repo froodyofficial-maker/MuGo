@@ -20,6 +20,11 @@ import time
 from pathlib import Path
 
 MINI_W, MINI_H = 384, 96
+# Chromium/WebView2 throttles windows that are hidden, minimised or covered (and Windows 11 puts them
+# in "efficiency mode"). For a music player that means glitches or stops when you alt-tab, so turn it off.
+BACKGROUND_FLAGS = ("--disable-background-timer-throttling --disable-renderer-backgrounding "
+                    "--disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required "
+                    "--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,UseEcoQoSForBackgroundProcess")
 MAIN_TITLE, MINI_TITLE = "MuGo", "MuGo mini player"
 
 
@@ -109,10 +114,12 @@ class Bridge:
     def __init__(self, app: "NativeApp"):
         self._app = app
 
-    def status(self, has_song: bool, enabled: bool = True):
-        """The main window reports whether a song is loaded and if the mini player is wanted."""
+    def status(self, has_song: bool, enabled: bool = True, tray: bool = False):
+        """The main window reports whether a song is loaded, if the mini player is wanted and
+        whether closing the window should keep MuGo playing in the tray."""
         self._app._has_song = bool(has_song) or self._app._selftest
         self._app._enabled = bool(enabled)
+        self._app._tray_on_close = bool(tray)
         if not enabled:
             self._app.hide_mini()
 
@@ -134,7 +141,11 @@ class Bridge:
         self._app.show_main()
 
     def np_state(self):
-        return self._app.eval_main("window.MuGoRemote ? MuGoRemote.state() : null")
+        a = self._app
+        if not a._mini_shown:          # hidden: don't poke the main window (keeps its audio smooth)
+            return a._last_state
+        a._last_state = a.eval_main("window.MuGoRemote ? MuGoRemote.state() : null")
+        return a._last_state
 
     def np_cmd(self, cmd: str):
         self._app.eval_main(f"window.MuGoRemote && MuGoRemote.cmd({json.dumps(str(cmd))})")
@@ -159,6 +170,8 @@ class NativeApp:
         self._enabled = True
         self._mini_shown = False
         self._mini_ever_shown = False
+        self._last_state = None
+        self._tray_on_close = False      # default: closing the window quits MuGo
         self._lock = threading.Lock()
         self._w32 = Win32() if os.name == "nt" else None
         self._hmain = self._hmini = None
@@ -183,6 +196,7 @@ class NativeApp:
         self._webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
         storage = self._data_dir / "webview"
         storage.mkdir(parents=True, exist_ok=True)
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = BACKGROUND_FLAGS
         # private_mode=False + storage_path keeps localStorage (settings) between runs
         self._webview.start(self._watch, private_mode=False, storage_path=str(storage))
 
@@ -279,8 +293,19 @@ class NativeApp:
         if self._quitting:
             return True
         self._save_geo()
-        self.main.hide()
-        return False
+        if self._tray_on_close:           # Settings → "Keep playing after closing"
+            self.main.hide()
+            return False
+        # quit for real: close the hidden mini window too, or MuGo would keep running invisibly
+        self._quitting = True
+        threading.Thread(target=self._close_mini, daemon=True).start()
+        return True
+
+    def _close_mini(self):
+        try:
+            self.mini.destroy()
+        except Exception:
+            pass
 
     # ---------------- remember size / position ----------------
     def _load_geo(self) -> dict:
