@@ -67,7 +67,7 @@ const Recap = (() => {
     const yearly = /^\d{4}$/.test(p), top = d.topSongs[0], [pName, pText] = persona(d.hours), maxH = Math.max(1, ...d.hours);
     const out = [], label = yearly ? `${p} Recap` : `${MONTHS[+p.slice(5) - 1]} Recap`;
     out.push(`<div class="rs rs-intro"><div class="rs-mark"><img src="/static/icon.svg" alt=""><b>MuGo</b><span>Recap</span></div><div class="rs-k">${label}</div><h1>Your ${yearly ? 'year' : 'month'}<br>in music</h1>
-      <p>${d.minutes.toLocaleString()} minutes, ${d.songs} songs and one #1. Tap to see it all.</p><div class="rs-stack">${d.topSongs.slice(0, 3).map((t, i) => `<div style="--i:${i}">${cover(t.id)}</div>`).join('')}</div></div>`);
+      <p>${d.minutes.toLocaleString()} minutes, ${d.songs} songs and one #1. Tap to see it all.</p>${d.estimated ? '<small class="rs-est">Includes listening from before MuGo kept a full history, estimated from your play counts.</small>' : ''}<div class="rs-stack">${d.topSongs.slice(0, 3).map((t, i) => `<div style="--i:${i}">${cover(t.id)}</div>`).join('')}</div></div>`);
     out.push(`<div class="rs"><div class="rs-k">Time spent listening</div><h1 class="rs-big" data-count="${d.minutes}">0</h1><h2>minutes</h2>
       <p>That's ${(d.minutes / 60).toFixed(1)} hours of music across ${d.songs} song${d.songs === 1 ? '' : 's'}${d.plays ? ` and ${d.plays} plays` : ''}.</p></div>`);
     if (top) out.push(`<div class="rs rs-top"><div class="rs-k">Your top song</div><div class="rs-cover">${cover(top.id)}<span class="rs-num">#1</span></div>

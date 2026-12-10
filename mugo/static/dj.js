@@ -34,7 +34,8 @@ const DJ = (() => {
     scene = {
       stars: Array.from({ length: 180 }, () => ({ x: Math.random(), y: Math.random() * .42, r: rnd(.4, 1.5), p: rnd(0, 6) })),
       city: Array.from({ length: 46 }, (_, i) => ({ x: i / 46, w: rnd(.012, .03), h: rnd(.03, .11), win: Math.random() })),
-      heads: Array.from({ length: 10 }, (_, i) => ({ x: (i + .5) / 10, ph: rnd(0, 6), sp: rnd(.3, .7), hue: i * 36 })),
+      heads: Array.from({ length: 10 }, (_, i) => ({ x: (i + .5) / 10, ph: rnd(0, 6), ang: Math.PI / 2, I: 0 })),
+      light: { pat: 0, pal: 0, kicks: 0, since: 0, last: 0, dropOn: false, laser: 0 },
       crowd: [], confetti: [], jets: 0,
       flash: 0, hue: 280, t0: performance.now(),
     };
@@ -118,12 +119,13 @@ const DJ = (() => {
     listen();
     const t = (now - scene.t0) / 1000;
     G = Math.min(W / 1600, H / 900);
-    if (lvl.kick > .95) { scene.flash = .45 + lvl.drop * .4; scene.hue = (scene.hue + 37) % 360; if (lvl.drop > .5) { burst(W); scene.jets = 1; } }
+    const dt = Math.min(.05, t - (scene.lastT || t)); scene.lastT = t;
+    if (lvl.kick > .95) { scene.flash = .25 + lvl.drop * .35; if (lvl.drop > .5) { burst(W); scene.jets = 1; } }
     scene.flash *= .82; scene.jets *= .965;
+    director(t, dt);
     const hue = scene.hue, floor = H * .64;
     sky(W, H, t, hue, floor);
     const scr = screen(W, H, t, hue, floor);
-    lasers(W, H, t, hue, scr);
     truss(W, H, t, hue, floor);
     stage(W, H, floor, hue, t);
     lineArrays(W, H, hue, floor);
@@ -132,6 +134,9 @@ const DJ = (() => {
     subs(W, H, floor, hue);
     jets(W, H, floor, t);
     haze(W, H, t, hue, floor);
+    beams(W, H, t, floor, scr);
+    lasers(W, H, t, floor);
+    flares(W, H, t);
     barrier(W, H, floor, hue);
     crowd(W, H, t, hue, floor);
     confetti(H);
@@ -171,6 +176,27 @@ const DJ = (() => {
     x.fillStyle = '#000'; x.fillRect(sx - 6 * G, sy - 6 * G, sw + 12 * G, sh + 12 * G); x.restore();
     x.save(); x.beginPath(); x.rect(sx, sy, sw, sh); x.clip();
     x.fillStyle = col(hue, 60, 10); x.fillRect(sx, sy, sw, sh);
+    if (!cover) {   // the wall's own visuals: a tunnel of rings and a mirrored spectrum
+      const pal = PALETTES[scene.light.pal], cx = sx + sw / 2, cy = sy + sh / 2;
+      const bgG = x.createRadialGradient(cx, cy, 0, cx, cy, sw * .6); bgG.addColorStop(0, lc(pal[0], 30, 1)); bgG.addColorStop(1, '#05030a');
+      x.fillStyle = bgG; x.fillRect(sx, sy, sw, sh);
+      x.lineWidth = 6 * G;
+      for (let k = 0; k < 9; k++) {
+        const f = ((t * .35 + k / 9) % 1), r = f * f * sw * .75;
+        x.strokeStyle = lc(pal[k % 2], 60, (1 - f) * (.35 + lvl.bass * .5)); x.beginPath(); x.ellipse(cx, cy, r, r * .62, 0, 0, 7); x.stroke();
+      }
+      if (typeof freq !== 'undefined' && freq) {
+        const nb = 48, w = sw / nb;
+        for (let i = 0; i < nb; i++) {   // mirrored: bass in the middle, highs at the edges
+          const d = Math.abs(i - (nb - 1) / 2) / (nb / 2), bin = Math.floor(Math.pow(d, 1.6) * 60);
+          const v = Math.min(1, freq[bin] / 255 * (1 + d * 1.5)), bh = v * sh * .42;
+          x.fillStyle = lc(pal[i % 2], 60, .5 + v * .5);
+          x.fillRect(sx + i * w + 1, cy - bh, w - 2, bh); x.fillStyle = lc(pal[i % 2], 50, .25 * v); x.fillRect(sx + i * w + 1, cy, w - 2, bh);
+        }
+      }
+      x.fillStyle = `rgba(255,255,255,${.75 + lvl.kick * .25})`; x.font = `900 ${sh * .2}px system-ui`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText('MuGo', cx, cy); x.textBaseline = 'alphabetic';
+    }
     if (cover) {
       const iw = cover.naturalWidth, ih = cover.naturalHeight, k = Math.max(sw / iw, sh / ih) * 1.15;
       x.globalAlpha = .4; x.drawImage(cover, sx + (sw - iw * k) / 2, sy + (sh - ih * k) / 2 + Math.sin(t * .4) * 10 * G, iw * k, ih * k); x.globalAlpha = 1;
@@ -198,25 +224,11 @@ const DJ = (() => {
       const px = side < 0 ? sx - 40 * G : sx + sw + 22 * G;
       for (let k = 0; k < 14; k++) {
         const v = typeof freq !== 'undefined' && freq ? freq[k * 3] / 255 : 0;
-        x.fillStyle = col(hue + k * 10, 100, 50 + v * 20, .25 + v * .75);
+        x.fillStyle = lc(PALETTES[scene.light.pal][k % 4 < 2 ? 0 : 1], 50 + v * 20, .2 + v * .8);
         x.fillRect(px, sy + sh - (k + 1) * sh / 14 + 2, 18 * G, sh / 14 - 3);
       }
     }
     return { sx, sy, sw, sh };
-  }
-
-  function lasers(W, H, t, hue, scr) {
-    if (lvl.drop < .15 && lvl.high < .25) return;
-    x.save(); x.globalCompositeOperation = 'lighter';
-    const a = Math.min(.8, lvl.drop + lvl.high), n = 12;
-    for (const ox of [scr.sx + 20 * G, scr.sx + scr.sw - 20 * G]) {
-      for (let i = 0; i < n; i++) {
-        const ang = Math.PI * (1.08 + .84 * i / (n - 1)) + Math.sin(t * 1.6 + i * .5 + ox) * .1, len = W;
-        x.strokeStyle = `hsla(${i % 2 ? 130 : 175},100%,60%,${a * .45})`; x.lineWidth = 1.2;
-        x.beginPath(); x.moveTo(ox, scr.sy); x.lineTo(ox + Math.cos(ang) * len, scr.sy - Math.sin(ang) * len * -.6); x.stroke();
-      }
-    }
-    x.restore();
   }
 
   /** lattice truss: two towers + a top span with moving heads and strobes */
@@ -231,30 +243,174 @@ const DJ = (() => {
   }
   function truss(W, H, t, hue, floor) {
     const tw = 26 * G, ty = H * .07, lx = W * .2, rx = W * .8;
+    scene.rig = { ty, lx, rx };
     lattice(lx, floor, lx, ty, tw); lattice(rx, floor, rx, ty, tw); lattice(lx - tw, ty, rx + tw, ty, tw);
-    // moving-head beams
-    x.save(); x.globalCompositeOperation = 'lighter';
-    const L = H * 1.1;
+    // moving heads hanging under the truss: yoke + a head that really points where its beam goes
     for (const h of scene.heads) {
-      const hx = lx + h.x * (rx - lx), sw = Math.sin(t * h.sp * (1 + lvl.drop) + h.ph) * (.42 + lvl.drop * .3);
-      const ang = Math.PI / 2 + sw, spread = .05 + lvl.mid * .04, a = .08 + lvl.mid * .22 + lvl.kick * .16, c = (hue + h.hue);
-      const e1x = hx + Math.cos(ang - spread) * L, e1y = ty + Math.sin(ang - spread) * L, e2x = hx + Math.cos(ang + spread) * L, e2y = ty + Math.sin(ang + spread) * L;
-      const g = x.createLinearGradient(hx, ty, (e1x + e2x) / 2, (e1y + e2y) / 2);
-      g.addColorStop(0, col(c, 100, 65, a * 1.8)); g.addColorStop(.55, col(c, 100, 60, a * .5)); g.addColorStop(1, col(c, 100, 60, 0));
-      x.fillStyle = g; x.beginPath(); x.moveTo(hx, ty); x.lineTo(e1x, e1y); x.lineTo(e2x, e2y); x.fill();
+      const hx = lx + h.x * (rx - lx), py = ty + 10 * G, r = h.ang - Math.PI / 2;
+      x.fillStyle = '#1c1925';
+      rr(hx - 13 * G, ty + 2 * G, 26 * G, 6 * G, 2 * G); x.fill();
+      rr(hx - 13 * G, ty + 2 * G, 4 * G, 16 * G, 2 * G); x.fill(); rr(hx + 9 * G, ty + 2 * G, 4 * G, 16 * G, 2 * G); x.fill();
+      x.save(); x.translate(hx, py + 4 * G); x.rotate(r);
+      const bg = x.createLinearGradient(-9 * G, 0, 9 * G, 0); bg.addColorStop(0, '#15121c'); bg.addColorStop(.5, '#2e2939'); bg.addColorStop(1, '#15121c');
+      x.fillStyle = bg; rr(-9 * G, -8 * G, 18 * G, 20 * G, 6 * G); x.fill();
+      x.fillStyle = '#0a090d'; x.beginPath(); x.ellipse(0, 12 * G, 7.5 * G, 2.6 * G, 0, 0, 7); x.fill();
+      x.restore();
+      const dx = -Math.sin(r), dy = Math.cos(r);
+      h.lx = hx + dx * 16 * G; h.ly = py + 4 * G + dy * 16 * G;   // lens = where the beam starts
+    }
+    // blinders (4 warm cells each) at both ends of the top truss
+    scene.blind = [];
+    for (const bx of [lx + 40 * G, rx - 40 * G]) {
+      x.fillStyle = '#17141e'; rr(bx - 24 * G, ty - 24 * G, 48 * G, 16 * G, 3 * G); x.fill();
+      for (let i = 0; i < 4; i++) { const cx = bx - 18 * G + i * 12 * G; x.fillStyle = '#2a2433'; x.beginPath(); x.arc(cx, ty - 16 * G, 4.5 * G, 0, 7); x.fill(); scene.blind.push([cx, ty - 16 * G]); }
+    }
+  }
+
+  /* ---------- the light show ----------
+     A small "lighting director": the moving heads run a pattern with a two-colour palette and
+     switch to the next pattern every few bars (counted in kicks), or straight away when a drop hits. */
+  const PALETTES = [[300, 190], [28, -1], [220, 280], [350, -1], [165, 200], [265, 325], [195, -1], [45, 330]];   // -1 = white
+  const PATTERNS = ['fan', 'sweep', 'cross', 'chase', 'sky', 'wave', 'ballyhoo'];
+  const lc = (h, l, a) => h < 0 ? `hsla(40,30%,${Math.max(l, 80)}%,${a})` : col(h, 100, l, a);
+  function director(t, dt) {
+    const L = scene.light, n = scene.heads.length;
+    if (lvl.kick > .95) L.kicks++;
+    const dropNow = lvl.drop > .6;
+    const next = (pat) => { L.pat = pat ?? (L.pat + 1 + Math.floor(Math.random() * 2)) % PATTERNS.length; L.pal = (L.pal + 1 + Math.floor(Math.random() * 3)) % PALETTES.length; L.kicks = 0; L.since = t; L.laser = Math.random() < .5 ? 1 : 0; };
+    if (dropNow && !L.dropOn) next(PATTERNS.indexOf('ballyhoo'));
+    else if (L.kicks >= 32 || t - L.since > 14) next();
+    L.dropOn = dropNow;
+    // scene colour follows the palette (eases round the colour wheel the short way)
+    const target = PALETTES[L.pal][0], d = ((target - scene.hue + 540) % 360) - 180;
+    scene.hue = (scene.hue + d * Math.min(1, dt * 2) + 360) % 360;
+    const pat = PATTERNS[L.pat], music = audio.paused ? .25 : 1;
+    scene.heads.forEach((h, i) => {
+      const u = n > 1 ? i / (n - 1) * 2 - 1 : 0;
+      let a = Math.PI / 2, I = .55 + lvl.mid * .5 + lvl.kick * .45 + lvl.drop * .35;
+      if (pat === 'fan') a += u * (.5 + .12 * Math.sin(t * .9)) * (.75 + lvl.bass * .35);
+      else if (pat === 'sweep') a += Math.sin(t * 1.1) * .75 + u * .08;
+      else if (pat === 'cross') a += (i % 2 ? 1 : -1) * (.15 + .55 * Math.sin(t * 1.4) ** 2) + u * .05;
+      else if (pat === 'chase') { a += u * .42; const k = Math.floor(t * 7) % n; I *= i === k || i === n - 1 - k ? 1.5 : .18; }
+      else if (pat === 'sky') a = -Math.PI / 2 + u * (.55 + .1 * Math.sin(t * .6)) + Math.sin(t * .8 + i) * .05;
+      else if (pat === 'wave') a += Math.sin(t * 2 - i * .55) * .55;
+      else if (pat === 'ballyhoo') a += Math.sin(t * 2.4 + h.ph) * .7 + Math.sin(t * 1.3 + i) * .25;
+      if (pat !== 'sky') a += lvl.kick * u * .12;          // flick outwards on the kick
+      h.ang += (a - h.ang) * Math.min(1, dt * (pat === 'chase' ? 10 : 5));
+      h.I += (Math.min(1.6, I) * music - h.I) * Math.min(1, dt * 14);
+      h.c = PALETTES[L.pal][i % 2];
+    });
+  }
+
+  let bcv = null, bx = null, noise = null, npat = null;
+  function makeNoise() {   // soft haze blobs, tiled
+    noise = document.createElement('canvas'); noise.width = noise.height = 256;
+    const n = noise.getContext('2d');
+    for (let i = 0; i < 90; i++) {
+      const px = Math.random() * 256, py = Math.random() * 256, r = rnd(18, 60);
+      for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+        const g = n.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r);
+        g.addColorStop(0, `rgba(0,0,0,${rnd(.15, .4)})`); g.addColorStop(1, 'rgba(0,0,0,0)'); n.fillStyle = g; n.fillRect(px + ox - r, py + oy - r, r * 2, r * 2);
+      }
+    }
+  }
+  /** volumetric beams: drawn at a third of the resolution (soft edges for free), broken up by drifting haze */
+  function beams(W, H, t, floor, scr) {
+    const q = 1 / 3, bw = Math.max(2, Math.round(W * q)), bh = Math.max(2, Math.round(H * q));
+    if (!bcv) { bcv = document.createElement('canvas'); bx = bcv.getContext('2d'); makeNoise(); npat = bx.createPattern(noise, 'repeat'); }
+    if (bcv.width !== bw || bcv.height !== bh) { bcv.width = bw; bcv.height = bh; npat = bx.createPattern(noise, 'repeat'); }
+    const b = bx;
+    b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, bw, bh);
+    b.setTransform(q, 0, 0, q, 0, 0); b.globalCompositeOperation = 'lighter';
+    const len = Math.hypot(W, H) * 1.1, crowdY = floor + 150 * G;
+    const cone = (ox, oy, ang, spread, L, stops) => {
+      const ex = ox + Math.cos(ang) * L, ey = oy + Math.sin(ang) * L;
+      const g = b.createLinearGradient(ox, oy, ex, ey); stops.forEach(([o, c]) => g.addColorStop(o, c));
+      b.fillStyle = g; b.beginPath(); b.moveTo(ox + Math.cos(ang + Math.PI / 2) * 3, oy + Math.sin(ang + Math.PI / 2) * 3);
+      b.lineTo(ox + Math.cos(ang - spread) * L, oy + Math.sin(ang - spread) * L); b.lineTo(ox + Math.cos(ang + spread) * L, oy + Math.sin(ang + spread) * L);
+      b.lineTo(ox + Math.cos(ang - Math.PI / 2) * 3, oy + Math.sin(ang - Math.PI / 2) * 3); b.fill();
+    };
+    // uplights from the stage lip, washing the screen and truss
+    for (let i = 0; i < 6; i++) {
+      const ux = W * (.22 + i * .112), c = PALETTES[scene.light.pal][(i + 1) % 2], a = .14 + lvl.bass * .18;
+      cone(ux, floor + 30 * G, -Math.PI / 2 + (i - 2.5) * .06, .16, H * .75, [[0, lc(c, 60, a)], [.6, lc(c, 55, a * .25)], [1, lc(c, 50, 0)]]);
+    }
+    // moving-head beams: wide soft halo + bright core
+    for (const h of scene.heads) {
+      if (h.lx == null || h.I < .03) continue;
+      const I = Math.min(1.4, h.I), sp = .045 + lvl.bass * .015;
+      cone(h.lx, h.ly, h.ang, sp * 2.6, len, [[0, lc(h.c, 62, .30 * I)], [.25, lc(h.c, 58, .12 * I)], [.7, lc(h.c, 55, .03 * I)], [1, lc(h.c, 55, 0)]]);
+      cone(h.lx, h.ly, h.ang, sp, len, [[0, lc(h.c, 85, .95 * I)], [.12, lc(h.c, 70, .5 * I)], [.5, lc(h.c, 62, .16 * I)], [1, lc(h.c, 60, 0)]]);
+      // where it lands on the crowd: a soft pool of light
+      const s = Math.sin(h.ang);
+      if (s > .25) {
+        const d = (crowdY - h.ly) / s, px = h.lx + Math.cos(h.ang) * d, r = d * sp * 2.2;
+        if (px > -r && px < W + r) {
+          b.save(); b.translate(px, crowdY); b.scale(1, .32);
+          const g = b.createRadialGradient(0, 0, 0, 0, 0, r * 1.6); g.addColorStop(0, lc(h.c, 62, .2 * I)); g.addColorStop(1, lc(h.c, 60, 0));
+          b.fillStyle = g; b.fillRect(-r * 1.6, -r * 1.6, r * 3.2, r * 3.2); b.restore();
+        }
+      }
+    }
+    // haze: knock holes in the light so the beams look like they're cutting through smoke
+    b.globalCompositeOperation = 'destination-out';
+    b.setTransform(1, 0, 0, 1, 0, 0);
+    npat.setTransform?.(new DOMMatrix().translate(-t * 9 % 256, Math.sin(t * .1) * 30).scale(1.4));
+    b.fillStyle = npat; b.fillRect(0, 0, bw, bh);
+    x.save(); x.globalCompositeOperation = 'lighter'; x.imageSmoothingQuality = 'high';
+    x.drawImage(bcv, 0, 0, W, H); x.restore();
+  }
+
+  /** lasers: a projector on the top truss and one on each tower; fans, sheets and tunnels */
+  function lasers(W, H, t, floor) {
+    const L = scene.light, want = lvl.drop > .35 || (L.laser && lvl.mid > .18) || lvl.high > .4;
+    L.la = (L.la || 0) + ((want && !audio.paused ? 1 : 0) - (L.la || 0)) * .08;
+    if (L.la < .02 || !scene.rig) return;
+    const { ty, lx, rx } = scene.rig, a = L.la, n = 16, mode = Math.floor(t / 8) % 3;
+    const hue = [120, 185, 0, 300][L.pal % 4];
+    const srcs = [[W / 2, ty + 14 * G, 0], [lx, ty + (floor - ty) * .45, 1], [rx, ty + (floor - ty) * .45, -1]];
+    x.save(); x.globalCompositeOperation = 'lighter'; x.lineCap = 'round';
+    for (const [ox, oy, side] of srcs) {
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1) * 2 - 1;
+        let ang;
+        if (mode === 0) ang = Math.PI / 2 + u * .9 + Math.sin(t * 1.3) * .25 + side * .45;                       // fan sweeping over the crowd
+        else if (mode === 1) ang = Math.PI / 2 + side * .5 + u * .05 + Math.sin(t * .9 + side) * .55;            // tight sheet
+        else ang = Math.PI / 2 + Math.sin(t * 2 + i * .7) * .8 + side * .3;                                     // tunnel / scan
+        const L2 = H * 1.6, ex = ox + Math.cos(ang) * L2, ey = oy + Math.sin(ang) * L2;
+        const c = i % 3 === 0 && hue === 120 ? 185 : hue;
+        x.strokeStyle = col(c, 100, 55, .07 * a); x.lineWidth = 7 * G; x.beginPath(); x.moveTo(ox, oy); x.lineTo(ex, ey); x.stroke();
+        x.strokeStyle = col(c, 100, 60, .28 * a); x.lineWidth = 2.4 * G; x.stroke();
+        x.strokeStyle = col(c, 100, 85, .8 * a); x.lineWidth = .9 * G; x.stroke();
+      }
+      const g = x.createRadialGradient(ox, oy, 0, ox, oy, 26 * G); g.addColorStop(0, col(hue, 100, 90, .9 * a)); g.addColorStop(1, col(hue, 100, 60, 0));
+      x.fillStyle = g; x.fillRect(ox - 26 * G, oy - 26 * G, 52 * G, 52 * G);
     }
     x.restore();
-    for (const h of scene.heads) {   // fixtures
-      const hx = lx + h.x * (rx - lx);
-      x.fillStyle = '#16131d'; rr(hx - 9 * G, ty + 6 * G, 18 * G, 14 * G, 3 * G); x.fill();
-      x.fillStyle = col(hue + h.hue, 100, 70); x.beginPath(); x.arc(hx, ty + 20 * G, 5 * G, 0, 7); x.fill();
+  }
+
+  /** lens flares on the fixtures, blinders on the big hits */
+  function flares(W, H, t) {
+    x.save(); x.globalCompositeOperation = 'lighter';
+    for (const h of scene.heads) {
+      if (h.lx == null) continue;
+      const I = Math.min(1.4, h.I), r = (14 + I * 26) * G;
+      const g = x.createRadialGradient(h.lx, h.ly, 0, h.lx, h.ly, r);
+      g.addColorStop(0, `rgba(255,255,255,${.95 * Math.min(1, I)})`); g.addColorStop(.18, lc(h.c, 75, .6 * I)); g.addColorStop(1, lc(h.c, 60, 0));
+      x.fillStyle = g; x.fillRect(h.lx - r, h.ly - r, r * 2, r * 2);
+      if (I > .9) {   // anamorphic streak
+        const sl = 90 * G * (I - .8), sg = x.createLinearGradient(h.lx - sl, 0, h.lx + sl, 0);
+        sg.addColorStop(0, lc(h.c, 70, 0)); sg.addColorStop(.5, lc(h.c, 85, .35 * (I - .8))); sg.addColorStop(1, lc(h.c, 70, 0));
+        x.fillStyle = sg; x.fillRect(h.lx - sl, h.ly - 1.5 * G, sl * 2, 3 * G);
+      }
     }
-    for (let i = 0; i < 4; i++) {   // strobes
-      const sx = lx + (i + .5) / 4 * (rx - lx), on = lvl.kick > .7 && (i + Math.floor(t * 8)) % 2;
-      x.fillStyle = on ? '#fff' : '#2a2633'; rr(sx - 16 * G, ty - 16 * G, 32 * G, 9 * G, 2 * G); x.fill();
-      if (on) { x.save(); x.globalCompositeOperation = 'lighter'; const g = x.createRadialGradient(sx, ty - 12 * G, 0, sx, ty - 12 * G, 90 * G);
-        g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(sx - 90 * G, ty - 100 * G, 180 * G, 180 * G); x.restore(); }
+    const hit = lvl.kick > .6 && lvl.drop > .45 ? lvl.kick : 0;
+    for (const [bx, by] of scene.blind || []) {
+      const r = (8 + hit * 120) * G, g = x.createRadialGradient(bx, by, 0, bx, by, r);
+      g.addColorStop(0, `rgba(255,236,200,${.25 + hit * .75})`); g.addColorStop(.25, `rgba(255,190,120,${hit * .35})`); g.addColorStop(1, 'rgba(255,170,90,0)');
+      x.fillStyle = g; x.fillRect(bx - r, by - r, r * 2, r * 2);
     }
+    x.restore();
   }
 
   function stage(W, H, floor, hue, t) {
@@ -265,7 +421,8 @@ const DJ = (() => {
     x.fillStyle = rg; x.fillRect(sx0, floor, sx1 - sx0, depth);
     x.fillStyle = '#0b0910'; x.fillRect(sx0 - 30 * G, floor + depth, sx1 - sx0 + 60 * G, 40 * G);
     for (let i = 0; i < 70; i++) {
-      x.fillStyle = col(hue + i * 5 + t * 40, 100, 45 + lvl.kick * 25, .55 + lvl.bass * .45);
+      const pal = PALETTES[scene.light.pal], on = (i + Math.floor(t * 12)) % 10 < 5;
+      x.fillStyle = lc(pal[on ? 0 : 1], 50 + lvl.kick * 25, .45 + lvl.bass * .55);
       x.fillRect(sx0 - 30 * G + i * (sx1 - sx0 + 60 * G) / 70, floor + depth + 4 * G, (sx1 - sx0 + 60 * G) / 70 - 2, 4 * G);
     }
   }

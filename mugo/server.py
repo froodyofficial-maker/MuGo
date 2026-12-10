@@ -907,6 +907,61 @@ def listen():
     return jsonify(ok=True)
 
 
+def backfill_history() -> int:
+    """Recaps came after play counts, so older listening isn't in the history. Rebuild it once, as
+    estimates: each song's uncounted plays are spread between when it was added and when the history
+    starts, at the hours of the day that song is usually played. Marked "est" in the file."""
+    import random
+    if settings_get().get("historyBackfill"):
+        return 0
+    logged, first = {}, None
+    for e in read_history(0, 1e12):
+        if e.get("ev") == "play":
+            logged[e.get("id")] = logged.get(e.get("id"), 0) + 1
+        first = e["t"] if first is None else min(first, e.get("t", first))
+    h0 = first if first is not None else now()
+    out = []
+    with lib.lock:
+        songs = list(lib.songs.values())
+    for song in songs:
+        missing = int(song.get("plays", 0) or 0) - logged.get(song["id"], 0)
+        start = float(song.get("added") or 0)
+        if missing <= 0 or not start or start >= h0:
+            continue
+        end = min(h0, float(song.get("lastPlayed") or h0))
+        if end - start < 3600:
+            end = h0
+        root = song
+        for _ in range(20):
+            if root.get("parent") in lib.songs:
+                root = lib.songs[root["parent"]]
+            else:
+                break
+        rng = random.Random(song["id"])
+        hours = song.get("hours") if isinstance(song.get("hours"), list) and len(song["hours"]) == 24 and sum(song["hours"]) else \
+            [1, .5, .3, .2, .1, .1, .3, .8, 1, 1, 1, 1.2, 1.5, 1.4, 1.3, 1.5, 2, 2.4, 2.8, 3, 3, 2.6, 2, 1.4]
+        dur = float(song.get("duration") or 180)
+        base = {"id": song["id"], "title": song.get("title", ""), "artist": song.get("artist", ""),
+                "root": root.get("id", song["id"]), "edit": song.get("source") == "edit", "est": True}
+        for k in range(missing):
+            t = start + (end - start) * (k + rng.random()) / missing
+            lt = time.localtime(t)
+            hour = rng.choices(range(24), weights=hours)[0]
+            t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hour, rng.randrange(60), rng.randrange(60), 0, 0, -1))
+            t = max(start, min(h0 - 1, t))
+            s_ = round(min(900, dur * rng.uniform(.6, 1)), 1)
+            out.append({"t": round(t, 1), "ev": "play", **base})
+            out.append({"t": round(min(h0 - 1, t + s_), 1), "ev": "listen", "s": s_, **base})
+    if out:
+        out.sort(key=lambda e: e["t"])
+        with _hist_lock, open(HISTORY, "a", encoding="utf-8") as f:
+            for e in out:
+                f.write(json.dumps(e, ensure_ascii=False) + "\n")
+    settings_set(historyBackfill=1)
+    print(f"[MuGo] recap history: added {len(out) // 2} earlier plays (estimated)")
+    return len(out) // 2
+
+
 def read_history(start: float, end: float) -> list:
     out = []
     try:
@@ -989,6 +1044,7 @@ def recap(period):
         days=len(days), streak=best, bigDay=({"date": big[0], "minutes": round(big[1])} if big else None),
         added=sum(1 for s in added if s["source"] != "edit"), edits=sum(1 for s in added if s["source"] == "edit"),
         editPlays=sum(1 for e in plays if e.get("edit")),
+        estimated=any(e.get("est") for e in ev),
     )
 
 
@@ -1866,6 +1922,7 @@ def main():
     lib.save()
     cleanup_cache(0)   # leftovers from last time
 
+    threading.Thread(target=lambda: backfill_history(), daemon=True).start()
     if settings_get().get("phoneSync"):
         sync_start()
     threading.Thread(target=update_ytdlp, daemon=True).start()
