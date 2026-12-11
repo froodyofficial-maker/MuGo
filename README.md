@@ -3,7 +3,7 @@
 **Your own offline music streaming app.** Paste a YouTube link and MuGo adds it to your library, downloads the audio and artwork to your laptop in the background, and plays it from disk, even with no internet.
 It also has a **Studio** for trimming songs, cutting out parts and slowing down (or speeding up) sections.
 
-**🌐 Website: [froodyofficial-maker.github.io/MuGo](https://froodyofficial-maker.github.io/MuGo/)**
+**🌐 Website: [froodyofficial-maker.github.io/MuGo](https://froodyofficial-maker.github.io/MuGo/)** (also in [`docs/site`](docs/site))
 
 ![Home](docs/site/img/home.jpg)
 
