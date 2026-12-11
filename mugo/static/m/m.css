@@ -26,7 +26,7 @@ main { padding: 0 18px; }
 .searchbar { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 16px; border-radius: 999px; background: var(--s1); border: 1px solid var(--b); color: var(--fa); }
 .searchbar input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--t); }
 .actions { display: flex; gap: 10px; margin: 14px 0 8px; }
-.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; font-weight: 700; background: var(--s2); border: 1px solid var(--b); transition: transform .15s; }
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 999px; font-weight: 700; background: var(--s2); border: 1px solid var(--b); transition: transform .15s; white-space: nowrap; }
 .pill:active { transform: scale(.96); } .pill .ic { width: 18px; height: 18px; }
 .pill.grad { background: var(--grad); border: 0; color: #fff; box-shadow: 0 10px 28px -10px rgba(244,114,182,.8); }
 .pill.big { height: 50px; width: 100%; font-size: 16px; margin-top: 10px; } .pill:disabled { opacity: .4; }

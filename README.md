@@ -3,11 +3,13 @@
 **Your own offline music streaming app.** Paste a YouTube link and MuGo adds it to your library, downloads the audio and artwork to your laptop in the background, and plays it from disk, even with no internet.
 It also has a **Studio** for trimming songs, cutting out parts and slowing down (or speeding up) sections.
 
-![Home](docs/home.png)
+**🌐 Website: [froodyofficial-maker.github.io/MuGo](https://froodyofficial-maker.github.io/MuGo/)**
 
-## ⬇ Download (Windows)
+![Home](docs/site/img/home.jpg)
 
-### **[Download MuGo-Setup.exe](https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Setup.exe)**
+## ⬇ Download
+
+### **[Windows: MuGo-Setup.exe](https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Setup.exe)** · [portable zip](https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-portable-win64.zip) · **[Android: MuGo-Android.apk](https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Android.apk)**
 
 Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader are built in, and you don't need Python.
 
@@ -16,6 +18,16 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
 - A **mini player** (cover, title, previous/play/next, progress) pops up in the corner when you minimise MuGo or switch to another app. Close it with ×, or turn it off in ⚙ Settings.
 - Your music is saved in `%USERPROFILE%\MuGo`. Uninstalling MuGo doesn't delete it.
 - The downloader updates itself automatically, so it keeps working when YouTube changes things.
+
+## What's new
+
+- **🎤 DJ hall show:** every 16D song plays with a night-time festival: a DJ at the decks, your cover on the LED wall, a crowd that jumps on the beat, and a real light show (moving heads, haze, lasers, blinders) whose patterns and colours change with the music. Turn it off in ⚙ Settings → Fun.
+- **📱 MuGo for Android + Phone sync:** turn on ⚙ Settings → Phone sync, type the address and pairing code into the app, and every song, cover and playlist copies over your Wi-Fi for offline listening. Phone plays count in your recaps. If the phone can't connect, **Fix connection** lets it through Windows Firewall, and the panel shows whether your phone got through.
+- **📊 Recaps:** monthly recaps, and the big yearly one in December, as swipeable story cards (top songs, artists, minutes, listening personality). Save a card as an image or turn a recap into a playlist. Listening from before recaps existed is included, estimated from your play counts.
+- **✨ Decorate:** animated frames (neon, gold, fire, sakura, glitch, cat ears…) and motions for any cover, from the **Decorate** page, the wand in the player bar or the Studio. Bake a frame into a 1080×1080 cover if you like.
+- **📼 Tape table:** turn on Tape mode and your songs become 3D cassettes with their cover on the label. Open the deck, drop a tape in, and it plays. Most played first, a page at a time, from all songs, Liked or any playlist.
+- **📂 Add files from your computer:** MP3, FLAC, WAV, OGG, M4A and videos, with their tags and cover art.
+- **Startup animation** (can be turned off in Settings).
 
 ## Features
 
@@ -49,10 +61,10 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
     - **Volume & punch:** compressor, volume, loudness target (*match original*, streaming −14, loud −9 or max −7 LUFS).
     - Effects have automatic gain, so they change the *sound* and not the *volume*. Saved songs keep the original's loudness unless you choose a target.
   - **Parts of the song:** select a part, then **Reverse** it, **Mute** it, or **Repeat** it ×2/×3/×4.
- (16D binaural engine):** the music plays at a moving point around you inside a virtual room, the way "16D" tracks are made. It uses a binaural head model, so you get real time and tone differences between your ears, front/back and height cues, and the far ear is softened by your head. Echoes from all six walls/floor/ceiling each arrive from their own direction, plus the room's diffuse tail, and the bass stays centred.
+  - **🎧 16D (binaural engine):** the music plays at a moving point around you inside a virtual room, the way "16D" tracks are made. It uses a binaural head model, so you get real time and tone differences between your ears, front/back and height cues, and the far ear is softened by your head. Echoes from all six walls/floor/ceiling each arrive from their own direction, plus the room's diffuse tail, and the bass stays centred.
     - **Movement:** circle, figure 8, ping-pong, spiral or wander, clockwise or counter-clockwise
     - **Speed, distance, breathing** (drifting closer and further away), **height** and **stereo width**
-    - **Room:** none, small room, empty room, big empty hall or cathedral, plus a room-amount slider
+    - **Room:** none, small room, empty room, big empty hall or DJ hall, plus a room-amount slider
     - **Keep bass centred** on or off, and a **live radar** showing where the music is
     - Apply it to the whole song or only to parts marked with **8D this part**. The live preview uses the same engine as the saved file. The engine is tuned to keep the original sound quality: it corrects the head model's tone, keeps the bass in sync, and the audio is only compressed once, at the very end. **Classic 8D** (simple left/right circling) is still available.
   - **Hi-Fi preview** renders the edit with the real engine so you hear exactly what will be saved. The quick preview is instant but only approximates the sound.
