@@ -21,11 +21,10 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
 
 ## What's new
 
+- **🎨 New look:** a calmer, more compact design with smooth, springy motion. The accent colour across the whole app is taken from the cover of the song that's playing, and the player floats at the bottom as a glass bar.
 - **🎤 DJ hall show:** every 16D song plays with a night-time festival: a DJ at the decks, your cover on the LED wall, a crowd that jumps on the beat, and a real light show (moving heads, haze, lasers, blinders) whose patterns and colours change with the music. Turn it off in ⚙ Settings → Fun.
 - **📱 MuGo for Android + Phone sync:** turn on ⚙ Settings → Phone sync, type the address and pairing code into the app, and every song, cover and playlist copies over your Wi-Fi for offline listening. Phone plays count in your recaps. If the phone can't connect, **Fix connection** lets it through Windows Firewall, and the panel shows whether your phone got through.
 - **📊 Recaps:** monthly recaps, and the big yearly one in December, as swipeable story cards (top songs, artists, minutes, listening personality). Save a card as an image or turn a recap into a playlist. Listening from before recaps existed is included, estimated from your play counts.
-- **✨ Decorate:** animated frames (neon, gold, fire, sakura, glitch, cat ears…) and motions for any cover, from the **Decorate** page, the wand in the player bar or the Studio. Bake a frame into a 1080×1080 cover if you like.
-- **📼 Tape table:** turn on Tape mode and your songs become 3D cassettes with their cover on the label. Open the deck, drop a tape in, and it plays. Most played first, a page at a time, from all songs, Liked or any playlist.
 - **📂 Add files from your computer:** MP3, FLAC, WAV, OGG, M4A and videos, with their tags and cover art.
 - **Startup animation** (can be turned off in Settings).
 

@@ -9,13 +9,12 @@
 <link rel="stylesheet" href="/static/extras.css">
 </head>
 <body>
-<div id="intro" hidden aria-hidden="true"><div class="in-glow"></div><div class="in-rings"><i></i><i></i><i></i></div>
-  <div class="in-mark"><svg viewBox="0 0 32 32"><defs><linearGradient id="ilg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#f472b6"/><stop offset="1" stop-color="#fb923c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ilg)"/><path class="in-note" d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#fff"/></svg></div>
-  <div class="in-word"><span>M</span><span>u</span><span>G</span><span>o</span></div>
-  <div class="in-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div id="intro" hidden aria-hidden="true"><div class="in-glow"></div>
+  <div class="in-mark"><svg viewBox="0 0 32 32"><defs><linearGradient id="ilg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset=".55" stop-color="#ff6a4d"/><stop offset="1" stop-color="#ffaa5c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#ilg)"/><path class="in-note" d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#fff"/></svg></div>
+  <div class="in-word"><span>M</span><span>u</span><span>G</span><span>o</span></div></div>
 <script>(function () { try { if (JSON.parse(localStorage.getItem('mugo.introAnim')) === false) return; } catch (e) {}
   var el = document.getElementById('intro'); el.hidden = false;
-  setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }, 2100);
+  setTimeout(function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 750); }, 1500);
   el.addEventListener('click', function () { el.classList.add('out'); setTimeout(function () { el.remove(); }, 700); }); })();</script>
 <div class="ambient" aria-hidden="true">
   <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
@@ -26,7 +25,7 @@
   <!-- ============ SIDEBAR ============ -->
   <aside class="sidebar">
     <a class="logo" href="#/" data-nav>
-      <span class="logo-mark"><svg viewBox="0 0 32 32"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset=".55" stop-color="#f472b6"/><stop offset="1" stop-color="#fb923c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#fff"/></svg></span>
+      <span class="logo-mark"><svg viewBox="0 0 32 32"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a59"/><stop offset=".55" stop-color="#ff6a4d"/><stop offset="1" stop-color="#ffaa5c"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#fff"/></svg></span>
       <span class="logo-text">MuGo</span>
     </a>
     <nav class="nav">
@@ -35,9 +34,7 @@
       <a href="#/liked" data-route="liked"><i data-icon="heart"></i><span>Liked</span></a>
       <a href="#/downloads" data-route="downloads"><i data-icon="download"></i><span>Downloads</span><b class="badge" id="dlBadge" hidden></b></a>
       <a href="#/editor" data-route="editor"><i data-icon="scissors"></i><span>Studio</span></a>
-      <a href="#/decorate" data-route="decorate"><i data-icon="wand"></i><span>Decorate</span></a>
       <a href="#/recap" data-route="recap"><i data-icon="sparkles"></i><span>Recaps</span></a>
-      <a href="#/tapes" data-route="tapes" id="navTapes" hidden><i data-icon="cassette"></i><span>Tape table</span></a>
     </nav>
     <div class="side-head">
       <span>Playlists</span>
@@ -74,7 +71,6 @@
         <div class="p-artist" id="pArtist">Paste a link to get started</div>
       </div>
       <button class="icon-btn like" id="pLike" title="Like (L)"><i data-icon="heart"></i></button>
-      <button class="icon-btn" id="pDeco" title="Decorate this cover"><i data-icon="wand"></i></button>
     </div>
     <div class="p-center">
       <div class="p-controls">
@@ -151,9 +147,7 @@
 <script src="/static/mini.js"></script>
 <script src="/static/cover.js"></script>
 <script src="/static/editor.js"></script>
-<script src="/static/deco.js"></script>
 <script src="/static/recap.js"></script>
 <script src="/static/dj.js"></script>
-<script src="/static/tapes.js"></script>
 </body>
 </html>

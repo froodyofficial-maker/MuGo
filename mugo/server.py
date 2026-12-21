@@ -850,9 +850,6 @@ def update_song(sid):
     body = request.json or {}
     with lib.lock:
         song = lib.songs.get(sid) or abort(404)
-        if "deco" in body:
-            d = body["deco"] if isinstance(body["deco"], dict) else {}
-            song["deco"] = {k: str(v)[:24] for k, v in d.items() if k in ("frame", "fx", "color")} or None
         for k in ("title", "artist", "liked", "hidden", "pinned"):
             if k in body:
                 song[k] = body[k]
@@ -1763,7 +1760,7 @@ def phone_toggle():
 
 def _sync_song(s: dict) -> dict:
     f = AUDIO_DIR / s["file"] if s.get("file") else None
-    return {k: s.get(k) for k in ("id", "title", "artist", "duration", "added", "liked", "parent", "source", "scene", "deco", "thumbVer", "plays")} | {
+    return {k: s.get(k) for k in ("id", "title", "artist", "duration", "added", "liked", "parent", "source", "scene", "thumbVer", "plays")} | {
         "thumb": bool(s.get("thumb")), "size": f.stat().st_size if f and f.exists() else 0,
         "ext": f.suffix if f else "", "mtime": int(f.stat().st_mtime) if f and f.exists() else 0}
 
@@ -2011,7 +2008,7 @@ def _tray_loop(opener, on_quit=None):
     ico = BUNDLE_DIR / "packaging" / "mugo.ico"
     if not ico.exists():
         ico = APP_DIR.parent / "packaging" / "mugo.ico"
-    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (244, 114, 182, 255))
+    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (255, 112, 84, 255))
 
     def quit_app(icon, _item):
         try:

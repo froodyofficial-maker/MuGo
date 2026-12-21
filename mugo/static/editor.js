@@ -282,7 +282,6 @@ const Studio = (() => {
         <div class="grow"><div class="ch-kicker">Studio</div><div class="st-title">${esc(s.title)}</div><div class="st-sub">${esc(s.artist || '')} · ${fmt(st.dur)}${editOf(s) ? ` · version of ${esc(editOf(s).title)}` : ''}</div>
           ${versionChips(s)}</div>
         <button class="btn" data-s="coverEdit" title="Edit this song's cover art">${icon('palette')}<span>Cover</span></button>
-        <button class="btn" data-s="decorate" title="Add an animated frame or motion to this cover">${icon('wand')}<span>Decorate</span></button>
         <a class="btn" href="#/editor">${icon('music')}<span>Change song</span></a>
       </div>
 
@@ -371,13 +370,13 @@ const Studio = (() => {
           <div class="opt-row"><div><b>When slowing down</b><small><b>Deeper</b>: like slowing a record, so the pitch and tone drop with the speed (the classic “slowed” sound) · <b>Keep pitch</b>: only the tempo changes (studio time-stretch)</small></div>
             <div class="seg-toggle" data-s="pitch"><button data-v="vinyl">Deeper</button><button data-v="keep">Keep pitch</button></div></div>
           <div class="opt-row"><div><b>Extra depth</b><small>Shift the whole song's pitch down (or up) without changing speed. Hear it with Hi-Fi preview</small></div>
-            <div style="display:flex;align-items:center;gap:10px"><input type="range" min="-12" max="6" step="0.5" value="0" data-s="semis" style="width:130px;accent-color:#f472b6"><b data-s="semisVal" style="width:92px;text-align:right;font-variant-numeric:tabular-nums">0 semitones</b></div></div>
+            <div style="display:flex;align-items:center;gap:10px"><input type="range" min="-12" max="6" step="0.5" value="0" data-s="semis" style="width:130px;accent-color:var(--accent)"><b data-s="semisVal" style="width:92px;text-align:right;font-variant-numeric:tabular-nums">0 semitones</b></div></div>
           <div class="opt-row"><div><b>Warm, heavy tone</b><small>Boosts the bass and softens the highs for a darker sound</small></div>
             <div class="seg-toggle" data-s="warm"><button data-v="0" class="on">Off</button><button data-v="1">On</button></div></div>
           <div class="opt-row" data-s="reverbRow"><div><b>Reverb</b><small data-s="reverbNote">Convolution reverb, the “slowed + reverb” sound. You hear it in the preview too</small></div>
             <div class="seg-toggle" data-s="reverb"><button data-v="" class="on">Off</button><button data-v="room">Room</button><button data-v="hall">Hall</button><button data-v="dreamy">Dreamy</button></div></div>
           <div class="opt-row" data-s="amountRow" style="opacity:.4;pointer-events:none"><div><b>Reverb amount</b><small>How loud the echo is compared to the song</small></div>
-            <div style="display:flex;align-items:center;gap:10px"><input type="range" min="0" max="100" step="5" value="70" data-s="revAmt" style="width:130px;accent-color:#f472b6"><b data-s="revAmtVal" style="width:44px;text-align:right;font-variant-numeric:tabular-nums">70%</b></div></div>
+            <div style="display:flex;align-items:center;gap:10px"><input type="range" min="0" max="100" step="5" value="70" data-s="revAmt" style="width:130px;accent-color:var(--accent)"><b data-s="revAmtVal" style="width:44px;text-align:right;font-variant-numeric:tabular-nums">70%</b></div></div>
           <div class="opt-row"><div><b>Fade in / out</b><small>seconds</small></div><div style="display:flex;gap:8px">
             <input class="num-input" type="number" min="0" max="20" step="0.5" value="0" data-s="fadeIn" title="Fade in">
             <input class="num-input" type="number" min="0" max="20" step="0.5" value="0" data-s="fadeOut" title="Fade out"></div></div>
@@ -599,7 +598,7 @@ const Studio = (() => {
     if (st.hover != null) { x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(X(st.hover), 0, 1, h); }
     // playhead
     const px = X(st.playhead);
-    x.shadowColor = 'rgba(244,114,182,.9)'; x.shadowBlur = 12; x.fillStyle = '#fff'; x.fillRect(px - 1, 0, 2, h); x.shadowBlur = 0;
+    x.shadowColor = 'rgba(255,255,255,.6)'; x.shadowBlur = 8; x.fillStyle = '#fff'; x.fillRect(px - 1, 0, 2, h); x.shadowBlur = 0;
     x.beginPath(); x.moveTo(px - 6, 0); x.lineTo(px + 6, 0); x.lineTo(px, 8); x.fill();
     q('clock').textContent = fmtMs(st.playhead);
   }
@@ -926,7 +925,6 @@ const Studio = (() => {
       if (k === 'applySpeed') return op('speed');
       if (k === 'playSel' && st.sel) return startPreview(st.sel.a, st.sel.b);
       if (k === 'coverEdit') return CoverEditor.open(st.id);
-      if (k === 'decorate') return Deco.open(st.id);
       if (k === 'fxReset') { st.fx = Effects.fresh(); root.querySelectorAll('[data-preset]').forEach(b => b.classList.remove('on')); syncFx(); return toast('Effects reset'); }
       if (k === 'resetAll') return confirmModal('Start over?', 'All cuts and speed changes will be removed.', 'Start over').then(ok => ok && op('resetAll'));
       if (k === 'save') return save();

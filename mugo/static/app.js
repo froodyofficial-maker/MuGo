@@ -53,8 +53,7 @@ const thumb = s => s && s.thumb ? `/media/thumb/${s.id}?v=${s.thumbVer || 0}` : 
 const artBase = (s, cls = '') => s && s.thumb
   ? `<img class="${cls}" src="${thumb(s)}" alt="" loading="lazy" draggable="false">`
   : `<div class="noart ${cls}">${icon('music')}</div>`;
-/** cover art, wrapped with its decoration (frame + motion) when the song has one */
-const artHTML = (s, cls = '') => s && s.deco && window.Deco ? Deco.wrap(s, artBase(s, cls)) : artBase(s, cls);
+const artHTML = artBase;
 
 async function refresh(force = false) {
   let data;
@@ -143,12 +142,8 @@ let currentList = [];  // ids of the list currently shown (play context)
 
 function render(animate) {
   const r = S.route;
-  if (r.name !== 'tapes') window.Tapes?.unmount();
   if (r.name === 'editor') {
     Studio.mount(view, r.arg, animate);
-  } else if (r.name === 'tapes' && window.Tapes) {
-    Studio.unmount?.();
-    Tapes.mount(view, animate);
   } else {
     Studio.unmount?.();
     let html = '';
@@ -160,7 +155,6 @@ function render(animate) {
       case 'playlist': html = viewPlaylist(r.arg); break;
       case 'search': html = viewSearch(); break;
       case 'recap': html = Recap.viewHTML(r.arg); break;
-      case 'decorate': html = viewDecorate(); break;
       default: html = viewHome();
     }
     view.innerHTML = html;
@@ -239,7 +233,7 @@ function speedDial() {
   return `<div class="section-head"><h2>${icon('dial')} Speed dial</h2><span class="sd-sub">Picked from what you listen to most · right-click to pin</span></div>
     <div class="dial stagger">${picks.map(({ s, why }, i) => `
       <div class="dial-tile ${s.pinned ? 'pinned' : ''}" style="--i:${i}" data-id="${s.id}">
-        ${artHTML(s)}<div class="dial-shade"></div>
+        ${artBase(s, 'dial-bg')}<div class="dial-shade"></div><div class="dial-cover">${artHTML(s)}</div>
         ${s.pinned ? `<span class="dial-pin" title="Pinned">${icon('pin')}</span>` : ''}
         <div class="dial-info"><b>${esc(s.title)}</b><span>${esc(why)}</span></div>
         <button class="play-btn grad" data-act="play">${icon('play')}</button></div>`).join('')}</div>`;
@@ -266,7 +260,7 @@ function viewHome() {
   const busy = songs.filter(s => !ready(s));
   const top = [...readySongs].filter(s => s.plays).sort((a, b) => b.plays - a.plays).slice(0, 12);
   return `
-    <div class="hero"><div><h1>${greeting()}<span class="g">.</span></h1><p>${readySongs.length ? 'Pick up where you left off.' : songs.length ? 'Your first songs are downloading…' : 'Everything is hidden from Home.'}${hiddenCount ? ` <a href="#/library" style="color:var(--faint)">· ${hiddenCount} hidden from Home</a>` : ''}</p></div>
+    <div class="hero"><div><div class="hero-k">${new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div><h1>${greeting()}</h1><p>${readySongs.length ? 'Pick up where you left off.' : songs.length ? 'Your first songs are downloading…' : 'Everything is hidden from Home.'}${hiddenCount ? ` <a href="#/library" style="color:var(--faint)">· ${hiddenCount} hidden from Home</a>` : ''}</p></div>
       <div class="stats stagger">
         <div class="stat" style="--i:1"><b>${readySongs.length}</b><span>songs offline</span></div>
         <div class="stat" style="--i:2"><b>${S.playlists.length}</b><span>playlists</span></div>
@@ -371,23 +365,10 @@ function viewPlaylist(id) {
     emptyText: 'Right-click any song → “Add to playlist”, or drag songs onto this playlist in the sidebar.' });
 }
 
-function viewDecorate() {
-  const songs = S.songs.filter(ready), done = songs.filter(s => s.deco), F = window.Deco ? Deco.FRAMES : {};
-  const card = s => `<button class="dz-card" data-deco-open="${s.id}" title="Decorate “${esc(s.title)}”">
-      <span class="dz-art">${artHTML(s)}<span class="dz-hint">${icon('wand')}${s.deco ? 'Change' : 'Decorate'}</span></span>
-      <span class="dz-t">${esc(s.title)}</span><span class="dz-a">${s.deco ? esc([F[s.deco.frame]?.label, s.deco.fx && s.deco.fx !== 'none' ? s.deco.fx : ''].filter(x => x && x !== 'None').join(' · ') || 'Decorated') : esc(s.artist || 'No decoration')}</span></button>`;
-  return `<div class="collection-head"><div class="big-cover liked dz-cover">${icon('wand')}</div>
-    <div class="ch-text"><div class="ch-kicker">Make it yours</div><h1 class="ch-title">Decorate</h1>
-    <div class="ch-meta">Animated frames and motions for your covers, like profile decorations. They show everywhere the cover does. ${done.length ? `· ${done.length} decorated` : ''}</div></div></div>
-    ${!songs.length ? `<div class="empty"><div class="bubble">${icon('wand')}</div><h3>No songs yet</h3><p>Add a song, then come back here to decorate its cover.</p></div>` : ''}
-    ${done.length ? `<div class="section-head"><h2>Decorated</h2></div><div class="dz-grid">${done.map(card).join('')}</div>` : ''}
-    ${songs.length ? `<div class="section-head"><h2>${done.length ? 'Everything else' : 'Pick a cover to decorate'}</h2></div><div class="dz-grid">${songs.filter(s => !s.deco).map(card).join('')}</div>` : ''}`;
-}
-
 function viewDownloads() {
   const busy = S.songs.filter(s => !ready(s));
   const done = S.songs.filter(ready).slice(0, 30);
-  return `<div class="collection-head"><div class="big-cover liked" style="background:linear-gradient(135deg,#0ea5e9,#8b5cf6 60%,#ec4899)">${icon('download')}</div>
+  return `<div class="collection-head"><div class="big-cover liked">${icon('download')}</div>
     <div class="ch-text"><div class="ch-kicker">Background</div><h1 class="ch-title">Downloads</h1>
     <div class="ch-meta">${busy.length ? `${busy.length} in progress` : 'All caught up — everything is saved offline'} · <span title="Library folder">${esc(S.dataDir)}</span></div></div></div>
     ${busy.length ? `<div class="section-head"><h2>In progress</h2></div>${songList(busy, { forceList: true })}` : ''}
@@ -592,7 +573,6 @@ function songMenu(id, x, y) {
   );
   items.push({ icon: 'edit', label: 'Rename…', action: () => renameSong(id) });
   items.push({ icon: 'palette', label: 'Edit cover art…', action: () => CoverEditor.open(id) });
-  items.push({ icon: 'sparkles', label: 'Decorate…', action: () => Deco.open(id) });
   items.push({ icon: 'image', label: 'Replace cover with an image…', action: () => pickCover(id) });
   if (r) items.push(s.pinned ? { icon: 'pin', label: 'Unpin from Speed dial', action: () => setPinned(id, false) }
                              : { icon: 'pin', label: 'Pin to Speed dial', action: () => setPinned(id, true) });
@@ -808,8 +788,6 @@ $('#pPrev').onclick = () => Player.prev();
 $('#pShuffle').onclick = () => Player.setShuffle(!Player.shuffle);
 $('#pRepeat').onclick = () => Player.cycleRepeat();
 $('#pLike').onclick = () => Player.current && toggleLike(Player.current, $('#pLike'));
-$('#pDeco').onclick = () => Player.current ? Deco.open(Player.current) : toast('Play a song first', { sub: 'or open Decorate in the sidebar' });
-view.addEventListener('click', e => { const c = e.target.closest('[data-deco-open]'); if (c) Deco.open(c.dataset.decoOpen); });
 $('#pArt').onclick = () => Player.current && openNP();
 $$('.np [data-act]').forEach(b => b.onclick = () => ({ play: () => Player.toggle(), next: () => Player.next(), prev: () => Player.prev(), shuffle: () => Player.setShuffle(!Player.shuffle), repeat: () => Player.cycleRepeat() })[b.dataset.act]());
 
@@ -881,7 +859,6 @@ function updatePlayerMeta(changed) {
   if (!s) { $('#pTitle').textContent = 'Nothing playing'; $('#pArtist').textContent = 'Paste a link to get started'; img.removeAttribute('src'); return; }
   if (changed) { const t = $('#pTitle'); t.classList.remove('anim'); void t.offsetWidth; t.classList.add('anim'); }
   $('#pTitle').textContent = s.title; $('#pArtist').textContent = s.artist || 'Unknown artist';
-  if (window.Deco && (changed || s.deco !== updatePlayerMeta.lastDeco)) { updatePlayerMeta.lastDeco = s.deco; Deco.apply($('#pArt'), s); Deco.apply($('.np-art-wrap'), s); }
   if (s.thumb) { if (img.getAttribute('src') !== thumb(s)) img.src = thumb(s); } else img.removeAttribute('src');
   $('#pLike').classList.toggle('on', !!s.liked); $('#pLike').innerHTML = icon(s.liked ? 'heartFill' : 'heart');
   $('.np-title').textContent = s.title; $('.np-artist').textContent = s.artist || 'Unknown artist';
@@ -889,7 +866,7 @@ function updatePlayerMeta(changed) {
   if (changed) {
     pushStatus();
     window.DJ?.onSong(s);
-    if (s.thumb) extractColor(thumb(s)); else setDyn([167, 139, 250], [244, 114, 182]);
+    if (s.thumb) extractColor(thumb(s)); else setDyn([255, 112, 84], [255, 170, 92]);
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist || '', album: 'MuGo',
         artwork: s.thumb ? [{ src: location.origin + thumb(s), sizes: '512x512', type: 'image/jpeg' }] : [] });
@@ -942,9 +919,19 @@ function extractColor(src) {
   };
   img.src = src;
 }
-function boost([r, g, b]) {  // push towards a vivid, readable tone
-  const max = Math.max(r, g, b) || 1, f = Math.min(2.2, 220 / max);
-  return [r, g, b].map(v => Math.round(Math.min(255, v * f)));
+function boost([r, g, b]) {  // keep the artwork's hue, but make it a clean tone that reads on the dark UI
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0, sat = 0;
+  if (d) {
+    h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    sat = d / (1 - Math.abs(max + min - 1));
+  }
+  h = (h * 60 + 360) % 360;
+  sat = sat < .12 ? sat : Math.min(.9, Math.max(.62, sat));   // greys stay grey
+  const l = .68, c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [R, G, B].map(v => Math.round((v + m) * 255));
 }
 function setDyn(a, b) {
   document.documentElement.style.setProperty('--dyn', a.join(','));
@@ -1150,7 +1137,6 @@ async function openSettings(scrollTo) {
     <div id="phoneBox"></div>
     <h4 class="set-h">Fun</h4>
     ${row('Startup animation', 'The MuGo intro when the app opens', toggle('introAnim', store.get('introAnim', true)))}
-    ${row('Tape mode', 'Adds a Tape table: every song is a 3D cassette you drag around and load into a cassette player to play', toggle('tapeMode', store.get('tapeMode', false)))}
     ${row('DJ hall show', '16D songs play a live stage show: DJ, lights, speakers and a crowd', toggle('djShow', store.get('djShow', true)))}
     <h4 class="set-h" id="setShakes">Cover shakes</h4>
     ${row('Cover shakes', 'In full-screen Now Playing, the artwork moves with the music (or press X there)', toggle('shakes', shake.on))}
@@ -1180,7 +1166,6 @@ async function openSettings(scrollTo) {
     const k = b.dataset.set, flip = (key, def) => { const v = !store.get(key, def); store.set(key, v); b.classList.toggle('on', v); return v; };
     if (k === 'trayOnClose') { const v = flip('trayOnClose', false); pushStatus(); toast(v ? 'Closing keeps the music playing' : 'Closing quits MuGo', { sub: v ? 'Quit from the tray icon (near the clock)' : '' }); }
     if (k === 'miniPlayer') { const v = flip('miniPlayer', true); pushStatus(); toast(v ? 'Mini player on' : 'Mini player off'); }
-    if (k === 'tapeMode') { const v = flip('tapeMode', false); syncTapeNav(); toast(v ? 'Tape mode on 📼' : 'Tape mode off', { sub: v ? 'Find your Tape table in the sidebar' : '' }); }
     if (k === 'phoneSync') { const on = !b.classList.contains('on'); b.classList.toggle('on', on); const ph = await req('POST', '/api/phone', { enabled: on }); phoneBox(ph);
       if (on && ph.firewall === false) { toast('Letting your phone through Windows Firewall', { sub: 'Click Yes on the Windows prompt' }); phoneBox(await req('POST', '/api/phone', { fixFirewall: true })); } }
     if (k === 'fixFw') { b.disabled = true; toast('Letting your phone through Windows Firewall', { sub: 'Click Yes on the Windows prompt' }); const ph = await req('POST', '/api/phone', { fixFirewall: true }); phoneBox(ph); toast(ph.fwError ? ph.fwError : 'Done. Try connecting from the phone again', ph.fwError ? { error: true } : {}); }
@@ -1224,8 +1209,6 @@ function phoneStatus(ph) {
     : ph.firewall ? `<div class="ps ok">${icon('check')}<span>Allowed through Windows Firewall</span><button class="btn sm" data-set="fixFw" title="Run the firewall fix again">${icon('refresh')}<span>Redo</span></button></div>` : '';
   return `<div class="phone-status">${line}${fw}${ph.fwError ? `<div class="ps warn">${icon('alert')}<span>${esc(ph.fwError)}</span></div>` : ''}</div>`;
 }
-function syncTapeNav() { $('#navTapes').hidden = !store.get('tapeMode', false); if (!store.get('tapeMode', false) && S.route.name === 'tapes') location.hash = '#/'; }
-syncTapeNav();
 $('#settingsBtn').onclick = () => openSettings();
 
 /* ---------------- import music files from this computer ---------------- */

@@ -6,80 +6,80 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuGo: your music, offline and beautiful</title>
 <meta name="description" content="MuGo is a free music app for Windows and Android. Paste a YouTube link and the song is saved to your computer for offline listening, with a Studio editor, 16D audio, recaps and phone sync.">
-<meta name="theme-color" content="#07060c">
+<meta name="theme-color" content="#0a0a0c">
 <meta property="og:title" content="MuGo: your music, offline and beautiful">
-<meta property="og:description" content="Free music app for Windows and Android: save songs for offline listening, edit them in the Studio, 16D audio, a live DJ show, tapes, decorations and recaps.">
+<meta property="og:description" content="Free music app for Windows and Android: save songs for offline listening, edit them in the Studio, 16D audio, a live DJ show and recaps.">
 <meta property="og:image" content="img/home.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root { --bg: #07060c; --t: #f5f3ff; --mu: #a19db5; --fa: #6c6880; --b: rgba(255,255,255,.09); --s: rgba(255,255,255,.045);
-  --grad: linear-gradient(135deg, #a78bfa, #f472b6 55%, #fb923c); --ease: cubic-bezier(.2,.8,.2,1); color-scheme: dark; }
+:root { --bg: #0a0a0c; --t: #f4f4f6; --mu: rgba(235,235,245,.62); --fa: rgba(235,235,245,.38); --b: rgba(255,255,255,.08); --s: rgba(255,255,255,.04);
+  --grad: linear-gradient(135deg, #ff6a4d, #ffaa5c); --ease: cubic-bezier(.32,.72,0,1); color-scheme: dark; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--t); font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { margin: 0; background: var(--bg); color: var(--t); font: 16px/1.6 -apple-system, BlinkMacSystemFont, Inter, system-ui, "Segoe UI", sans-serif; letter-spacing: -.01em; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: inherit; text-decoration: none; }
 img { display: block; max-width: 100%; }
 .wrap { width: min(1180px, 100% - 32px); margin: 0 auto; }
 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* background */
 .blobs { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-.blobs i { position: absolute; border-radius: 50%; filter: blur(100px); opacity: .35; animation: drift 22s ease-in-out infinite alternate; }
-.blobs i:nth-child(1) { width: 60vw; height: 60vw; left: -20vw; top: -25vw; background: #7c3aed; }
-.blobs i:nth-child(2) { width: 50vw; height: 50vw; right: -18vw; top: 20vh; background: #db2777; animation-duration: 28s; }
-.blobs i:nth-child(3) { width: 40vw; height: 40vw; left: 30vw; top: 120vh; background: #ea580c; opacity: .18; animation-duration: 34s; }
+.blobs i { position: absolute; border-radius: 50%; filter: blur(120px); opacity: .16; animation: drift 30s ease-in-out infinite alternate; }
+.blobs i:nth-child(1) { width: 60vw; height: 60vw; left: -20vw; top: -25vw; background: #ff6a4d; }
+.blobs i:nth-child(2) { width: 50vw; height: 50vw; right: -18vw; top: 20vh; background: #ff9a5c; animation-duration: 36s; opacity: .1; }
+.blobs i:nth-child(3) { width: 40vw; height: 40vw; left: 30vw; top: 120vh; background: #ff6a4d; opacity: .08; animation-duration: 40s; }
 @keyframes drift { to { transform: translate(8vw, 10vh) scale(1.2); } }
 .grain { position: fixed; inset: 0; z-index: -1; opacity: .05; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
 /* nav */
-nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(16px); background: rgba(7,6,12,.6); border-bottom: 1px solid transparent; transition: border-color .3s; }
+nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(16px); background: rgba(10,10,12,.62); border-bottom: 1px solid transparent; transition: border-color .3s; }
 nav.scrolled { border-color: var(--b); }
 nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 22px; letter-spacing: -.04em; }
-.brand img { width: 34px; height: 34px; filter: drop-shadow(0 6px 18px rgba(244,114,182,.5)); }
-.links { display: flex; gap: 28px; color: var(--mu); font-weight: 600; font-size: 15px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -.03em; }
+.brand img { width: 28px; height: 28px; }
+.links { display: flex; gap: 26px; color: var(--mu); font-weight: 500; font-size: 14px; }
 .links a:hover { color: var(--t); }
-.btn { display: inline-flex; align-items: center; gap: 10px; height: 52px; padding: 0 26px; border-radius: 999px; font-weight: 800; font-size: 16px; transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .3s; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 24px; border-radius: 999px; font-weight: 600; font-size: 15px; transition: transform .45s cubic-bezier(.3,1.25,.5,1), background .3s, box-shadow .3s; white-space: nowrap; }
 .btn:hover { transform: translateY(-2px); }
-.btn.primary { background: var(--grad); color: #fff; box-shadow: 0 16px 40px -12px rgba(244,114,182,.75); }
-.btn.primary:hover { box-shadow: 0 22px 50px -12px rgba(244,114,182,.95); }
+.btn.primary { background: #f4f4f6; color: #0a0a0c; }
+.btn.primary:hover { background: #fff; box-shadow: 0 16px 40px -16px rgba(255,255,255,.4); }
 .btn.ghost { background: rgba(255,255,255,.07); border: 1px solid var(--b); }
-.btn.sm { height: 40px; padding: 0 18px; font-size: 14px; }
+.btn.sm { height: 34px; padding: 0 16px; font-size: 13px; }
 .btn svg { width: 20px; height: 20px; }
 @media (max-width: 760px) { .links { display: none; } }
 /* hero */
 .hero { padding: 90px 0 40px; text-align: center; }
-.badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; background: var(--s); border: 1px solid var(--b); font-size: 13px; font-weight: 600; color: var(--mu); }
-.badge b { padding: 3px 9px; border-radius: 999px; background: var(--grad); color: #fff; font-size: 12px; }
-h1 { font-size: clamp(48px, 9vw, 112px); line-height: .95; letter-spacing: -.06em; font-weight: 900; margin: 26px 0 22px; }
+.badge { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 6px; border-radius: 999px; background: var(--s); border: 1px solid var(--b); font-size: 13px; font-weight: 500; color: var(--mu); }
+.badge b { padding: 2px 9px; border-radius: 999px; background: var(--grad); color: #000; font-size: 12px; font-weight: 600; }
+h1 { font-size: clamp(44px, 7.6vw, 92px); line-height: 1; letter-spacing: -.05em; font-weight: 700; margin: 24px 0 20px; }
 .hero p.lead { font-size: clamp(17px, 2.2vw, 21px); color: var(--mu); max-width: 700px; margin: 0 auto 36px; }
 .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 .small { color: var(--fa); font-size: 13px; margin-top: 16px; }
 .eq { display: inline-flex; gap: 4px; align-items: flex-end; height: 28px; margin-left: 8px; vertical-align: middle; }
-.eq i { width: 6px; border-radius: 3px; background: var(--grad); animation: eq .7s ease-in-out infinite alternate; }
+.eq i { width: 4px; border-radius: 2px; background: var(--grad); animation: eq .7s ease-in-out infinite alternate; }
 .eq i:nth-child(2) { animation-delay: .2s; } .eq i:nth-child(3) { animation-delay: .35s; } .eq i:nth-child(4) { animation-delay: .1s; }
 @keyframes eq { from { height: 6px; } to { height: 28px; } }
 .shot { margin: 70px auto 0; perspective: 1800px; }
-.shot .frame { border-radius: 22px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 60px 140px -40px rgba(0,0,0,.9), 0 0 0 1px rgba(0,0,0,.6), 0 0 120px -30px rgba(244,114,182,.45);
+.shot .frame { border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 60px 140px -40px rgba(0,0,0,.95), 0 0 0 1px rgba(0,0,0,.6), 0 0 140px -40px rgba(255,106,77,.3);
   transform: rotateX(14deg) scale(.96); transform-origin: 50% 0; transition: transform .2s linear; }
 /* sections */
 section { padding: 110px 0 20px; }
-.kicker { font-size: 13px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #f9a8d4; }
-h2 { font-size: clamp(34px, 5vw, 60px); line-height: 1.02; letter-spacing: -.05em; margin: 12px 0 16px; font-weight: 900; }
+.kicker { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #ff8a6a; }
+h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.05; letter-spacing: -.04em; margin: 10px 0 14px; font-weight: 700; }
 .sub { color: var(--mu); font-size: 18px; max-width: 640px; margin: 0; }
 .center { text-align: center; } .center .sub { margin: 0 auto; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 50px; }
-.card { padding: 26px; border-radius: 22px; background: var(--s); border: 1px solid var(--b); transition: transform .35s var(--ease), border-color .3s, background .3s; }
-.card:hover { transform: translateY(-6px); border-color: rgba(244,114,182,.35); background: rgba(255,255,255,.06); }
-.card .ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: rgba(244,114,182,.12); margin-bottom: 18px; font-size: 24px; }
-.card h3 { margin: 0 0 6px; font-size: 19px; letter-spacing: -.02em; }
+.card { padding: 24px; border-radius: 18px; background: var(--s); border: 1px solid var(--b); transition: transform .35s var(--ease), border-color .3s, background .3s; }
+.card:hover { transform: translateY(-4px); border-color: rgba(255,255,255,.14); background: rgba(255,255,255,.06); }
+.card .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: rgba(255,255,255,.06); margin-bottom: 16px; font-size: 22px; }
+.card h3 { margin: 0 0 6px; font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
 .card p { margin: 0; color: var(--mu); font-size: 15px; }
 @media (max-width: 900px) { .grid3 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .grid3 { grid-template-columns: 1fr; } }
 .feature { display: grid; grid-template-columns: 1fr 1.25fr; gap: 60px; align-items: center; }
 .feature.rev { grid-template-columns: 1.25fr 1fr; } .feature.rev .txt { order: 2; }
-.feature .pic { border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 40px 100px -40px rgba(0,0,0,.95); }
+.feature .pic { border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 40px 100px -40px rgba(0,0,0,.95); }
 .feature ul { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; }
 .feature li { display: flex; gap: 12px; color: var(--mu); } .feature li::before { content: ""; flex: none; width: 20px; height: 20px; margin-top: 3px; border-radius: 50%; background: var(--grad); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' stroke='black' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") center/14px no-repeat, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
 .feature li b { color: var(--t); }
@@ -90,25 +90,25 @@ h2 { font-size: clamp(34px, 5vw, 60px); line-height: 1.02; letter-spacing: -.05e
 .recaps img:hover { transform: rotate(0) translateY(-10px) scale(1.04); }
 @media (max-width: 760px) { .recaps img { width: 30%; } }
 .phones { display: flex; gap: 22px; justify-content: center; }
-.phones img { width: 250px; border-radius: 34px; border: 8px solid #17141f; box-shadow: 0 50px 100px -30px rgba(0,0,0,.95), 0 0 0 1px rgba(255,255,255,.08); }
+.phones img { width: 250px; border-radius: 34px; border: 8px solid #161618; box-shadow: 0 50px 100px -30px rgba(0,0,0,.95), 0 0 0 1px rgba(255,255,255,.08); }
 .phones img:nth-child(2) { margin-top: 50px; }
 @media (max-width: 600px) { .phones img { width: 46%; border-width: 5px; border-radius: 22px; } }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 50px; counter-reset: s; }
 .steps div { padding: 28px; border-radius: 22px; background: var(--s); border: 1px solid var(--b); counter-increment: s; position: relative; }
-.steps div::before { content: counter(s); position: absolute; top: 18px; right: 24px; font-size: 64px; font-weight: 900; line-height: 1; opacity: .12; }
+.steps div::before { content: counter(s); position: absolute; top: 18px; right: 24px; font-size: 56px; font-weight: 700; line-height: 1; opacity: .1; }
 .steps h3 { margin: 0 0 6px; } .steps p { margin: 0; color: var(--mu); }
 @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
-.final { margin: 120px 0 60px; padding: 70px 30px; border-radius: 34px; text-align: center; position: relative; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 0%, rgba(244,114,182,.35), transparent 60%), linear-gradient(160deg, rgba(124,58,237,.35), rgba(219,39,119,.25) 60%, rgba(234,88,12,.25)); border: 1px solid rgba(255,255,255,.12); }
+.final { margin: 120px 0 60px; padding: 64px 30px; border-radius: 24px; text-align: center; position: relative; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, rgba(255,106,77,.26), transparent 65%), #121215; border: 1px solid rgba(255,255,255,.08); }
 .final h2 { margin-top: 0; }
-details { border-bottom: 1px solid var(--b); padding: 18px 0; } summary { cursor: pointer; font-weight: 700; font-size: 17px; list-style: none; display: flex; justify-content: space-between; }
-summary::after { content: "+"; color: #f9a8d4; font-size: 24px; line-height: 1; transition: transform .3s; } details[open] summary::after { transform: rotate(45deg); }
+details { border-bottom: 1px solid var(--b); padding: 18px 0; } summary { cursor: pointer; font-weight: 600; font-size: 17px; list-style: none; display: flex; justify-content: space-between; }
+summary::after { content: "+"; color: #ff8a6a; font-size: 24px; line-height: 1; transition: transform .3s; } details[open] summary::after { transform: rotate(45deg); }
 details p { color: var(--mu); margin: 10px 0 0; }
 footer { padding: 40px 0 60px; color: var(--fa); font-size: 14px; border-top: 1px solid var(--b); }
 footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 /* reveal on scroll */
-.js .rv { opacity: 0; transform: translateY(40px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
-.js .rv.in { opacity: 1; transform: none; }
+.js .rv { opacity: 0; transform: translateY(24px); filter: blur(4px); transition: opacity 1s var(--ease), transform 1s var(--ease), filter 1s var(--ease); }
+.js .rv.in { opacity: 1; transform: none; filter: none; }
 @media (prefers-reduced-motion: reduce) { .js .rv { opacity: 1; transform: none; } .blobs i, .eq i { animation: none; } }
 </style>
 </head>
@@ -121,7 +121,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wr
 </div></nav>
 
 <header class="hero wrap">
-  <span class="badge"><b id="ver">New</b> A live light show for 16D songs, Decorate, and phone sync that just works</span>
+  <span class="badge"><b id="ver">New</b> A cleaner, faster MuGo that takes its colour from your music</span>
   <h1>Your music.<br><span class="g">Offline. Beautiful.</span></h1>
   <p class="lead">Paste a YouTube link and MuGo saves the song to your computer. It plays anywhere, with no internet, no ads and no account. Edit it in the Studio, put it in 16D, and take it all to your phone.</p>
   <div class="cta" id="download">
@@ -141,8 +141,8 @@ footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wr
     <div class="card rv"><div class="ic">🔗</div><h3>Paste a link, done</h3><p>YouTube songs and whole playlists download in the background, with cover art. Or drag in MP3, FLAC and video files from your PC.</p></div>
     <div class="card rv"><div class="ic">🎧</div><h3>16D audio</h3><p>A real binaural head model with room echoes. Sound moves around you, above and behind, in a small room, a big hall or a DJ hall.</p></div>
     <div class="card rv"><div class="ic">✂️</div><h3>The Studio</h3><p>Cut, trim, slow down or speed up any part of a song. Slowed + reverb, nightcore, bass boost, lo-fi, karaoke, all in one click.</p></div>
-    <div class="card rv"><div class="ic">📼</div><h3>Tape table</h3><p>Every song becomes a 3D cassette with its cover on the label. Open the deck, drop the tape in, and watch the reels spin.</p></div>
-    <div class="card rv"><div class="ic">✨</div><h3>Decorate covers</h3><p>Animated neon, gold, fire, sakura, glitch and cat-ear frames, plus float, pulse and glow motions, like profile decorations.</p></div>
+    <div class="card rv"><div class="ic">🎨</div><h3>Colour from your cover</h3><p>The whole app quietly takes its accent from the artwork that's playing. Every song feels a little different.</p></div>
+    <div class="card rv"><div class="ic">⚡</div><h3>Speed dial</h3><p>The songs you actually play, picked for you on the Home page. Pin your favourites so they're always one click away.</p></div>
     <div class="card rv"><div class="ic">📊</div><h3>Monthly & yearly recaps</h3><p>Your top songs, artists, minutes and listening personality as swipeable story cards. Your listening from before counts too.</p></div>
     <div class="card rv"><div class="ic">📱</div><h3>Android app</h3><p>Sync your whole library to your phone over Wi-Fi. Listen offline, and your phone plays count in your recaps.</p></div>
     <div class="card rv"><div class="ic">💥</div><h3>Cover shakes</h3><p>Full-screen Now Playing where the artwork punches on every kick drum. Choose how hard, what it reacts to and how it moves.</p></div>
@@ -172,19 +172,10 @@ footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wr
 
 <section class="wrap">
   <div class="feature">
-    <div class="txt rv"><div class="kicker">Tape mode</div><h2>Hold your music<br><span class="g">in your hands.</span></h2>
-      <p class="sub">Turn on Tape mode and your library becomes a wooden table of cassettes, each with its cover art. Drag them around, pick one up to turn it in 3D, then load it into the deck to play.</p>
-      <ul><li><span><b>Most played first,</b> flip through the rest a table at a time</span></li><li><span><b>Any playlist</b> or your liked songs as a stack of tapes</span></li></ul></div>
-    <div class="pic rv"><img src="img/tapes.jpg" alt="The tape table" loading="lazy"></div>
-  </div>
-</section>
-
-<section class="wrap">
-  <div class="feature rev">
-    <div class="txt rv"><div class="kicker">Decorate</div><h2>Make every cover<br><span class="g">yours.</span></h2>
-      <p class="sub">Animated frames and motions show everywhere the cover does. Pick a colour, and even bake the frame into a crisp 1080×1080 image.</p>
-      <ul><li><span><b>15 frames:</b> neon, gold, rainbow, fire, sakura, glitch, cat ears, halo and more</span></li><li><span><b>One click away:</b> the Decorate page, or the ✨ wand next to the song that's playing</span></li></ul></div>
-    <div class="pic rv"><img src="img/decorate.jpg" alt="The Decorate panel" loading="lazy"></div>
+    <div class="txt rv"><div class="kicker">Now Playing</div><h2>Calm, quick,<br><span class="g">and all about the music.</span></h2>
+      <p class="sub">Open the full-screen player and the cover takes over. The rest of MuGo stays out of the way: small controls, smooth motion, and one colour picked from the song you're listening to.</p>
+      <ul><li><span><b>Follows the artwork:</b> buttons, highlights and the glow behind the cover all match the song</span></li><li><span><b>Smooth everywhere:</b> panels slide and settle instead of jumping</span></li><li><span><b>Cover shakes:</b> make the artwork move with the beat if you want more</span></li></ul></div>
+    <div class="pic rv"><img src="img/np.jpg" alt="Full-screen Now Playing" loading="lazy"></div>
   </div>
 </section>
 
@@ -208,7 +199,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wr
   <div class="steps">
     <div class="rv"><h3>Download</h3><p>Grab MuGo-Setup.exe and double-click it. ffmpeg and the YouTube downloader are included.</p></div>
     <div class="rv"><h3>Paste a link</h3><p>Copy any YouTube song or playlist and press Ctrl+V in MuGo. It's saved for offline listening.</p></div>
-    <div class="rv"><h3>Make it yours</h3><p>Edit in the Studio, decorate covers, and sync everything to your phone.</p></div>
+    <div class="rv"><h3>Make it yours</h3><p>Edit in the Studio, put songs in 16D, and sync everything to your phone.</p></div>
   </div>
 </section>
 
