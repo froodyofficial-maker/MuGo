@@ -103,8 +103,8 @@ const Editor = (() => {
       await pause(); const out = await make(join(st.buf, pieces()), st.p, { step: k => at(k * .8) });
       const blob = await toFile(out, id, k => at(.8 + k * .2)); if (st !== my) return;
       const cover = await DB.get('files', 't:' + my.song.id).catch(() => null);
-      await addLocal({ id, title, artist: my.song.artist || '', duration: out.duration, source: 'edit', parent: my.song.id, scene: null, size: blob.size }, blob, cover);
-      close(); toast('Saved to your songs');
+      await addLocal({ id, title, artist: my.song.artist || '', duration: out.duration, source: 'edit', parent: my.song.id, scene: null, tags: [Effects.PRESETS.find(x => x.id === my.p.preset)?.label.toLowerCase(), my.mode !== 'all' && 'trimmed'].filter(Boolean), size: blob.size }, blob, cover);
+      close(); toast('Saved to your songs'); sendToPC();
     } catch (e) { wait(null); toast('Couldn\'t save: ' + (e.message || e), true); }
   }
 
@@ -136,14 +136,15 @@ const Editor = (() => {
     const cv = el?.querySelector('canvas'); if (!cv || !st.peaks) return;
     const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
+    const ac = getComputedStyle(cv).getPropertyValue('--ac').trim() || '#e2352b';
     const X = t => t / st.dur * w, n = Math.floor(w / 4), P = st.peaks;
     for (let i = 0; i < n; i++) {
       const t = (i + .5) / n * st.dur, i0 = Math.floor(i / n * P.length), i1 = Math.max(i0 + 1, Math.floor((i + 1) / n * P.length)); let m = 0; for (let j = i0; j < i1; j++) if (P[j] > m) m = P[j];
       const kept = st.mode === 'all' || (st.mode === 'keep') === (t >= st.a && t <= st.b), bh = Math.max(2, m * (h - 34));
-      x.fillStyle = kept ? now != null && t < now && t > player.cut[0][0] ? '#ffb01f' : 'rgba(225,245,232,.62)' : 'rgba(225,245,232,.16)'; x.fillRect(i * 4, (h - bh) / 2, 3, bh);
+      x.fillStyle = kept ? now != null && t < now && t > player.cut[0][0] ? ac : 'rgba(255,238,235,.62)' : 'rgba(255,238,235,.16)'; x.fillRect(i * 4, (h - bh) / 2, 3, bh);
     }
-    if (st.mode !== 'all') for (const t of [st.a, st.b]) { const px = Math.max(1.5, Math.min(w - 1.5, X(t))); x.fillStyle = '#ffb01f'; x.fillRect(px - 1.5, 0, 3, h); x.beginPath(); x.roundRect(Math.max(0, Math.min(w - 16, px - 8)), h / 2 - 17, 16, 34, 8); x.fill(); }
-    x.fillStyle = '#f2f6f1'; x.fillRect(X(now ?? st.at) - 1, 0, 2, h);
+    if (st.mode !== 'all') for (const t of [st.a, st.b]) { const px = Math.max(1.5, Math.min(w - 1.5, X(t))); x.fillStyle = ac; x.fillRect(px - 1.5, 0, 3, h); x.beginPath(); x.roundRect(Math.max(0, Math.min(w - 16, px - 8)), h / 2 - 17, 16, 34, 8); x.fill(); }
+    x.fillStyle = '#f7f4f3'; x.fillRect(X(now ?? st.at) - 1, 0, 2, h);
     const kept = pieces().reduce((s, [a, b]) => s + b - a, 0) / st.p.speed;
     el.querySelector('.ed-times').innerHTML = `<span>${st.mode === 'all' ? mmss(now ?? st.at) : `${mmss(st.a)} to ${mmss(st.b)}`}</span><span>New length ${fmt(kept)}</span>`;
   }

@@ -540,7 +540,7 @@ const Studio = (() => {
     const { w, h } = canvasSize(); const dpr = devicePixelRatio || 1;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), dim = css.getPropertyValue('--wave').trim();
+    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), ac = css.getPropertyValue('--ac').trim() || '#e2352b', dim = css.getPropertyValue('--wave').trim();
     const X = t => t / st.dur * w;
     // segment backgrounds
     for (const s of st.segs) {
@@ -583,13 +583,13 @@ const Studio = (() => {
       while (si < st.segs.length - 1 && t >= st.segs[si].end) si++;
       const seg = st.segs[si];
       const bh = Math.max(2, m * (h - 30));
-      x.fillStyle = seg.cut ? `rgba(${COLORS.cut},.35)` : t < st.playhead ? '#ffb01f' : dim;
+      x.fillStyle = seg.cut ? `rgba(${COLORS.cut},.35)` : t < st.playhead ? ac : dim;
       x.fillRect(i * (bw + gap), mid - bh / 2, bw, bh);
     }
     // selection
     if (st.sel && st.sel.b - st.sel.a > 0.001) {
       const a = X(st.sel.a), b = X(st.sel.b);
-      x.fillStyle = 'rgba(255,176,31,.2)'; x.fillRect(a, 0, b - a, h);
+      x.fillStyle = `color-mix(in srgb, ${ac} 22%, transparent)`; x.fillRect(a, 0, b - a, h);
       x.fillStyle = ink; x.fillRect(a - 1, 0, 2, h); x.fillRect(b - 1, 0, 2, h);
       for (const px of [a, b]) { x.beginPath(); x.roundRect ? x.roundRect(px - 5, mid - 14, 10, 28, 5) : x.rect(px - 5, mid - 14, 10, 28); x.fill(); }
     }
@@ -723,8 +723,8 @@ const Studio = (() => {
 
   /* ---------------- effects panel ---------------- */
   const FX_TABS = [['tone', 'Tone'], ['character', 'Character'], ['mod', 'Modulation'], ['space', 'Echo & width'], ['dyn', 'Volume & punch']];
-  const FX_IN_TAB = { tone: ['eq'], character: ['drive', 'crush', 'lofi', 'radio', 'vocals'], mod: ['chorus', 'flanger', 'phaser', 'trem', 'vib'],
-                      space: ['echo', 'width'], dyn: ['punch', 'gain', 'loud'] };
+  const FX_IN_TAB = { tone: ['eq'], character: ['muffle', 'air', 'drive', 'crush', 'lofi', 'radio', 'robot', 'vocals'], mod: ['chorus', 'flanger', 'phaser', 'trem', 'stutter', 'vib'],
+                      space: ['echo', 'width', 'spread', 'pan'], dyn: ['punch', 'gain', 'loud'] };
   function fxPanelHTML() {
     const sl = (key, label, sub, min, max, step, lo, hi) => `<div class="opt-row"><div><b>${label}</b><small>${sub}</small></div>
       <div class="sp-slider fx-slider"><span class="sel-label">${lo}</span><input type="range" min="${min}" max="${max}" step="${step}" data-fx="${key}"><span class="sel-label">${hi}</span><b data-fxv="${key}"></b></div></div>`;
@@ -739,10 +739,13 @@ const Studio = (() => {
         <div data-fxsec="tone"><div class="eq-bank">${eq}</div>
           <div class="kbd-hint" style="text-align:center">Drag up to boost, down to cut · double-click a slider to reset it</div></div>
         <div data-fxsec="character">
+          ${sl('muffle', 'Muffle', 'Like hearing it through a wall, or under water', 0, 100, 1, 'open', 'closed')}
+          ${sl('air', 'Air', 'Adds sparkle and detail at the very top', 0, 100, 1, 'off', 'bright')}
           ${sl('drive', 'Drive', 'Warm saturation, like an overdriven tube amp', 0, 100, 1, 'clean', 'dirty')}
           ${sl('crush', 'Bitcrush', 'Retro low-resolution digital grit', 0, 100, 1, 'off', 'crunchy')}
           ${sl('lofi', 'Lo-fi tape', 'Darker, thinner, wobbly, with vinyl crackle', 0, 100, 1, 'off', 'dusty')}
           ${sl('radio', 'Radio / phone', 'Squeezed through a small speaker', 0, 100, 1, 'off', 'full')}
+          ${sl('robot', 'Robot', 'Metallic, like a machine singing', 0, 100, 1, 'off', 'machine')}
           ${sl('vocals', 'Vocal remover', 'Karaoke: removes whatever sits in the centre of the mix (usually the vocals)', 0, 100, 1, 'off', 'gone')}
         </div>
         <div data-fxsec="mod">
@@ -751,6 +754,8 @@ const Studio = (() => {
           ${sl('phaser', 'Phaser', 'Swirling, spacey sweep', 0, 100, 1, 'off', 'strong')}
           ${sl('trem', 'Tremolo', 'Volume pulses', 0, 100, 1, 'off', 'deep')}
           ${sl('tremRate', 'Tremolo speed', 'Pulses per second', 0.5, 16, 0.5, 'slow', 'fast')}
+          ${sl('stutter', 'Stutter', 'Chops the music on and off', 0, 100, 1, 'off', 'chopped')}
+          ${sl('stutterRate', 'Stutter speed', 'Chops per second', 1, 16, 0.5, 'slow', 'fast')}
           ${sl('vib', 'Vibrato', 'Pitch wobbles', 0, 100, 1, 'off', 'deep')}
           ${sl('vibRate', 'Vibrato speed', 'Wobbles per second', 0.5, 12, 0.5, 'slow', 'fast')}
         </div>
@@ -759,6 +764,9 @@ const Studio = (() => {
           ${sl('echoTime', 'Echo time', 'Time between repeats (ms)', 40, 1500, 10, 'short', 'long')}
           ${sl('echoFb', 'Echo repeats', 'How long the echoes keep going', 0, 90, 1, 'one', 'many')}
           ${sl('width', 'Stereo width', '0% = mono, 100% = original, 200% = extra wide', 0, 200, 5, 'mono', 'wide')}
+          ${sl('spread', 'Spread', 'One ear hears it a moment later, so it feels huge', 0, 100, 1, 'off', 'huge')}
+          ${sl('pan', 'Side to side', 'Drifts from ear to ear', 0, 100, 1, 'off', 'all the way')}
+          ${sl('panRate', 'Drift speed', 'Trips per second', 0.05, 4, 0.05, 'slow', 'fast')}
           <div class="kbd-hint">Reverb and 3D / 8D audio have their own sections below.</div>
         </div>
         <div data-fxsec="dyn">
@@ -769,7 +777,7 @@ const Studio = (() => {
         </div>
       </div>`;
   }
-  const FX_PCT = ['drive', 'crush', 'lofi', 'radio', 'vocals', 'chorus', 'flanger', 'phaser', 'trem', 'vib', 'echo', 'punch', 'echoFb', 'width'];
+  const FX_PCT = ['drive', 'crush', 'lofi', 'radio', 'vocals', 'chorus', 'flanger', 'phaser', 'trem', 'vib', 'echo', 'punch', 'echoFb', 'width', 'muffle', 'air', 'robot', 'stutter', 'spread', 'pan'];
   const fxGet = k => k.startsWith('eq.') ? st.fx.eq[+k.slice(3)] : st.fx[k];
   const fxSet = (k, v) => { if (k.startsWith('eq.')) st.fx.eq[+k.slice(3)] = v; else st.fx[k] = v; };
   const fxShow = (k, v) => k.startsWith('eq.') || k === 'gain' ? `${v > 0 ? '+' : ''}${v} dB` : k.endsWith('Rate') ? `${v} Hz` : k === 'echoTime' ? `${v} ms` : `${Math.round(v * 100)}%`;
@@ -793,11 +801,13 @@ const Studio = (() => {
     const p = Effects.PRESETS.find(x => x.id === id); if (!p) return;
     const before = snap();
     st.fx = { ...Effects.fresh(), ...(p.fx || {}), eq: [...(p.fx?.eq || [0, 0, 0, 0, 0])] };
-    if (p.speed) { st.segs.forEach(s => { if (!s.cut) s.speed = p.speed; }); commit(before); }
+    // a preset replaces the one before it: undo what that one set, but keep speeds you chose yourself
+    const old = st.presetSpeed; st.presetSpeed = p.speed || 0;
+    if (p.speed || old) { st.segs.forEach(s => { if (!s.cut && (p.speed || s.speed === old)) s.speed = p.speed || 1; }); commit(before); }
     if (p.pitch) { st.pitch = p.pitch; q('pitch').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === p.pitch)); }
-    if (p.reverb !== undefined) setReverb(p.reverb, p.reverbAmount);
-    if (p.warm !== undefined) { st.warm = p.warm; q('warm').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === (p.warm ? '1' : '0'))); }
-    if (p.eightD) setEightD(p.eightD);
+    setReverb(p.reverb || '', p.reverbAmount);
+    { st.warm = !!p.warm; q('warm').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === (p.warm ? '1' : '0'))); }
+    setEightD(p.eightD || 'off');
     root.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('on', b.dataset.preset === id));
     syncFx(); fx.update(); update();
     toast(`Preset: ${p.label}`, { sub: 'Press Space to hear it · tweak anything you like' });
@@ -1048,7 +1058,7 @@ const Studio = (() => {
     if ((f.vocals || 0) > .5) t.push('karaoke');
     if (f.lofi) t.push('lo-fi');
     if (f.eq.some(v => v)) t.push(f.eq[0] >= 6 ? 'bass boost' : 'EQ');
-    for (const [key, label] of [['echo', 'echo'], ['chorus', 'chorus'], ['flanger', 'flanger'], ['phaser', 'phaser'], ['drive', 'drive'], ['crush', 'bitcrush'], ['radio', 'radio']]) if (f[key]) t.push(label);
+    for (const [key, label] of [['echo', 'echo'], ['chorus', 'chorus'], ['flanger', 'flanger'], ['phaser', 'phaser'], ['drive', 'drive'], ['crush', 'bitcrush'], ['radio', 'radio'], ['muffle', 'muffled'], ['robot', 'robot'], ['stutter', 'stutter'], ['pan', 'side to side'], ['spread', 'wide']]) if (f[key]) t.push(label);
     return [...new Set(t)].slice(0, 6);
   }
   async function save() {

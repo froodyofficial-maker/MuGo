@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuGo: your music, offline</title>
 <meta name="description" content="MuGo is a free music app for Windows and Android. Find a song on YouTube, save it, and play it offline. With a Studio editor, 16D audio, recaps and phone sync.">
-<meta name="theme-color" content="#121c16">
+<meta name="theme-color" content="#120d0c">
 <meta property="og:title" content="MuGo: your music, offline">
 <meta property="og:description" content="Find a song, keep it, play it anywhere. Free for Windows and Android.">
 <meta property="og:image" content="https://froodyofficial-maker.github.io/MuGo/docs/site/img/home.jpg">
@@ -14,26 +14,26 @@
 <link rel="preload" href="fonts/inter-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: "Inter MuGo"; font-weight: 100 900; font-display: swap; src: url(fonts/inter-latin-opsz-normal.woff2) format("woff2"); }
-:root { --mango: #ffb01f; --ink: #f2f6f1; --mu: #a9b5ad; --leaf: #1a2820; --mist: #121c16; --link: #ffbf47; --ease: cubic-bezier(.32,.72,0,1); --art: 3px 5px 30px rgba(0,0,0,.22); color-scheme: dark; }
+:root { --ac: #e2352b; --ink: #f7f4f3; --mu: #b9adab; --leaf: #251211; --mist: #120d0c; --link: #ff7f73; --ease: cubic-bezier(.32,.72,0,1); --art: 3px 5px 30px rgba(0,0,0,.22); color-scheme: dark; }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 60px; }
 body { margin: 0; background: var(--mist); color: var(--ink); font: 17px/1.47 "Inter MuGo", system-ui, sans-serif; letter-spacing: -.012em; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: inherit; text-decoration: none; } img { display: block; max-width: 100%; } b { font-weight: 600; }
-nav { position: fixed; z-index: 10; top: 10px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100% - 20px)); height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px 0 16px; background: rgba(20,31,25,.66); backdrop-filter: blur(20px) saturate(170%); box-shadow: 0 0 0 .5px rgba(225,245,232,.12), 0 10px 30px -8px rgba(0,0,0,.5); font-size: 14px; }
+nav { position: fixed; z-index: 10; top: 10px; left: 50%; transform: translateX(-50%); width: min(760px, calc(100% - 20px)); height: 52px; border-radius: 999px; display: flex; align-items: center; justify-content: space-between; padding: 0 9px 0 16px; background: rgba(16,12,12,.6); backdrop-filter: blur(20px) saturate(170%); box-shadow: 0 0 0 .5px rgba(255,234,230,.12), 0 10px 30px -8px rgba(0,0,0,.5); font-size: 14px; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 19px; letter-spacing: -.03em; } .brand img { width: 26px; }
 .links { display: flex; gap: 26px; } .links a:hover { color: var(--link); }
 @media (max-width: 640px) { .links { display: none; } }
-section { padding: 80px 24px; background: #0c1310; overflow: hidden; } .mist { background: var(--mist); } .dark { background: var(--leaf); }
+section { padding: 80px 24px; background: #090707; overflow: hidden; } .mist { background: var(--mist); } .dark { background: var(--leaf); } .loud { background: var(--ac); --mu: rgba(255,255,255,.88); }
 .in { max-width: 1080px; margin: 0 auto; } .center { text-align: center; }
 h1, h2, h3 { font-weight: 600; letter-spacing: -.028em; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(40px, 7vw, 68px); line-height: 1.05; } h2 { font-size: clamp(32px, 4.6vw, 44px); line-height: 1.08; } h3 { font-size: 21px; line-height: 1.19; }
 .lead { font-size: clamp(19px, 2.2vw, 24px); line-height: 1.35; color: var(--mu); margin: 12px auto 0; max-width: 640px; text-wrap: pretty; } .left { margin-left: 0; }
 .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 24px 0 0; }
-.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--mango); color: #16211b; white-space: nowrap; transition: transform .3s var(--ease); } .btn:active { transform: scale(.95); }
-.btn.ghost { background: none; color: inherit; box-shadow: inset 0 0 0 1px rgba(225,245,232,.35); } nav .btn { min-height: 34px; padding: 0 16px; }
-.btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--mango); outline-offset: 3px; border-radius: 999px; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--ac); color: #fff; white-space: nowrap; transition: transform .3s var(--ease); } .btn:active { transform: scale(.95); }
+.btn.ghost { background: none; color: inherit; box-shadow: inset 0 0 0 1px rgba(255,234,230,.35); } nav .btn { min-height: 34px; padding: 0 16px; }
+.btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--ac); outline-offset: 3px; border-radius: 999px; }
 .small { font-size: 14px; color: var(--mu); margin: 14px 0 0; }
-.shot { border-radius: 8px; box-shadow: var(--art); width: 100%; height: auto; outline: 1px solid rgba(225,245,232,.1); }
+.shot { border-radius: 8px; box-shadow: var(--art); width: 100%; height: auto; outline: 1px solid rgba(255,234,230,.1); }
 .hero { padding-top: 124px; padding-bottom: 0; } .hero .shot { margin: 48px auto -60px; max-width: 1080px; }
 .under { margin-top: 44px; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; } .pair.wide { grid-template-columns: 1fr 1.5fr; }
@@ -41,7 +41,7 @@ h1 { font-size: clamp(40px, 7vw, 68px); line-height: 1.05; } h2 { font-size: cla
 .stories { display: flex; justify-content: center; gap: 24px; margin-top: 44px; } .stories img { width: min(29%, 240px); height: auto; border-radius: 18px; }
 .phones { display: flex; justify-content: center; gap: 24px; } .phones img { width: 44%; max-width: 230px; height: auto; border-radius: 18px; box-shadow: var(--art); }
 @media (max-width: 834px) { .pair, .pair.wide, .trio { grid-template-columns: 1fr; gap: 28px; } section { padding: 56px 20px; } .hero { padding-top: 104px; padding-bottom: 0; } }
-details { border-top: 1px solid rgba(225,245,232,.13); } details:last-child { border-bottom: 1px solid rgba(225,245,232,.13); }
+details { border-top: 1px solid rgba(255,234,230,.13); } details:last-child { border-bottom: 1px solid rgba(255,234,230,.13); }
 summary { cursor: pointer; padding: 16px 0; list-style: none; display: flex; justify-content: space-between; gap: 16px; font-weight: 600; } summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; color: var(--link); font-weight: 400; font-size: 24px; line-height: 1; transition: transform .3s var(--ease); } details[open] summary::after { transform: rotate(45deg); } details p { margin: 0 0 18px; color: var(--mu); }
 footer { padding: 28px 24px 40px; font-size: 14px; color: var(--mu); } footer .in { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; } footer a:hover { color: var(--link); }
@@ -76,7 +76,7 @@ footer { padding: 28px 24px 40px; font-size: 14px; color: var(--mu); } footer .i
 <section class="mist" id="studio"><div class="in">
   <div class="center"><h2>Edit any song in the Studio.</h2><p class="lead">Cut a part, slow it down, reverse it. You hear every change before you save it.</p></div>
   <img class="shot under" src="img/studio.jpg" width="1600" height="1000" loading="lazy" alt="The Studio, with a waveform and effect presets">
-  <div class="trio"><div><h3>One-press sounds</h3><p>Slowed and reverb, nightcore, bass boosted, lo-fi, karaoke and more.</p></div>
+  <div class="trio"><div><h3>One-press sounds</h3><p>Slowed and reverb, nightcore, phonk, underwater, party next door, robot: 22 of them.</p></div>
     <div><h3>16D audio</h3><p>The music moves around your head, above and behind you, in a room you choose.</p></div>
     <div><h3>Never destructive</h3><p>Every edit is saved as a new version. The original stays as it was.</p></div></div>
 </div></section>
@@ -92,7 +92,7 @@ footer { padding: 28px 24px 40px; font-size: 14px; color: var(--mu); } footer .i
 </div></section>
 
 <section class="mist" id="phone"><div class="in pair">
-  <div><h2>All of it, on your phone.</h2><p class="lead left">Find a song, keep it, slow it down, cut a part out. The Android app does it all by itself. Turn on Phone sync and it brings your PC's songs along too.</p>
+  <div><h2>All of it, on your phone.</h2><p class="lead left">Find a song, keep it, slow it down, cut a part out. The Android app does it all by itself. Turn on Phone sync and your phone and PC share everything.</p>
     <div class="cta" style="justify-content:flex-start"><a class="btn" href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Android.apk">Get the Android app</a></div></div>
   <div class="phones"><img src="img/phone.jpg" width="540" height="1098" loading="lazy" alt="Finding songs on Android"><img src="img/phone-edit.jpg" width="540" height="1098" loading="lazy" alt="Editing a song on Android"></div>
 </div></section>
@@ -107,8 +107,8 @@ footer { padding: 28px 24px 40px; font-size: 14px; color: var(--mu); } footer .i
   <details><summary>Does it update itself?</summary><p>The YouTube downloader keeps itself up to date. For new MuGo features, download the latest version from this page and install it over the old one. Your library stays.</p></details>
 </div></section>
 
-<section class="dark center"><div class="in"><h2>One download. Press play.</h2>
-  <div class="cta"><a class="btn" href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Setup.exe">Download for Windows</a><a class="btn ghost" href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Android.apk">Get the Android app</a></div></div></section>
+<section class="loud center"><div class="in"><h2>One download. Press play.</h2>
+  <div class="cta"><a class="btn" style="background:#fff;color:#b3221a" href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Setup.exe">Download for Windows</a><a class="btn ghost" href="https://github.com/froodyofficial-maker/MuGo/releases/latest/download/MuGo-Android.apk">Get the Android app</a></div></div></section>
 
 <footer><div class="in"><span>MuGo is not affiliated with YouTube.</span><span><a href="https://github.com/froodyofficial-maker/MuGo">Source on GitHub</a> · <a href="https://github.com/froodyofficial-maker/MuGo/releases">All versions</a></span></div></footer>
 <script src="glass.js"></script>

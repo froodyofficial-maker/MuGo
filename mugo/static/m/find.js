@@ -73,7 +73,7 @@ const Find = (() => {
       if (!queue.some(x => x.id === v.id)) return;                 // cancelled at the last moment
       try { await navigator.storage?.persist?.(); } catch {}
       await addLocal({ id: v.id, title: d.title || v.title, artist: d.artist || v.artist, duration: d.duration || v.duration, source: 'youtube', size: audioBlob.size }, audioBlob, cover);
-      toast(`${d.title || v.title} is ready to play`);
+      toast(`${d.title || v.title} is ready to play`); sendToPC();
     } catch (e) {
       if (e.code === 'CANCELLED') return;
       errors[v.id] = e.message || String(e); toast(errors[v.id], true);

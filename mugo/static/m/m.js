@@ -61,6 +61,23 @@ async function coverURL(id) {
   const b = await DB.get('files', 't:' + id).catch(() => null);
   return urls[id] = b ? URL.createObjectURL(b) : '';
 }
+/** a 200px copy for lists, made once: drawing hundreds of big covers makes scrolling stutter */
+const small = {};
+function smallURL(id) {
+  return small[id] ||= (async () => {
+    let b = await DB.get('files', 's:' + id).catch(() => null);
+    if (!b) {
+      const full = await DB.get('files', 't:' + id).catch(() => null); if (!full) return '';
+      try {
+        const im = await createImageBitmap(full), k = Math.min(1, 200 / Math.min(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); im.close();
+        b = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); await DB.put('files', 's:' + id, b);
+      } catch { b = full; }
+    }
+    return URL.createObjectURL(b);
+  })();
+}
+async function forgetCover(id) { if (urls[id]) URL.revokeObjectURL(urls[id]); delete urls[id]; delete small[id]; await DB.del('files', 's:' + id).catch(() => {}); }
 /** the native side of the Android app (null when this page is opened in a browser) */
 const Native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.MuGo || null : null;
 /** the library as saved on the phone: the PC's songs plus the ones that only live here */
@@ -70,7 +87,7 @@ async function saveLibrary(songs, playlists) {
 }
 async function addLocal(song, audioBlob, coverBlob) {
   await DB.put('files', 'a:' + song.id, audioBlob);
-  if (coverBlob) { await DB.put('files', 't:' + song.id, coverBlob); if (urls[song.id]) URL.revokeObjectURL(urls[song.id]); delete urls[song.id]; }
+  if (coverBlob) { await DB.put('files', 't:' + song.id, coverBlob); await forgetCover(song.id); }
   S.songs = S.songs.filter(s => s.id !== song.id).concat({ added: Date.now() / 1000, plays: 0, liked: false, ...song, local: true, thumb: !!coverBlob });
   await DB.put('kv', 'library', { songs: S.songs, playlists: S.playlists });
   await loadLocal(); render();
@@ -78,7 +95,7 @@ async function addLocal(song, audioBlob, coverBlob) {
 async function removeLocal(id) {
   if (cur()?.id === id) { audio.pause(); audio.removeAttribute('src'); }
   P.queue = P.queue.filter(x => x !== id); P.i = Math.min(P.i, P.queue.length - 1);
-  await DB.del('files', 'a:' + id); await DB.del('files', 't:' + id);
+  await DB.del('files', 'a:' + id); await DB.del('files', 't:' + id); await forgetCover(id);
   S.songs = S.songs.filter(s => s.id !== id);
   await DB.put('kv', 'library', { songs: S.songs, playlists: S.playlists });
   await loadLocal(); render();
@@ -116,12 +133,33 @@ async function hello(timeout = 3500, { silent } = {}) {
   catch { S.online = false; S.why = 'notmugo'; return false; }
 }
 
+/** Sends songs that were found or edited on this phone to the PC. After that they are part of its library. */
+async function pushSongs() {
+  const mine = S.songs.filter(s => s.local && S.have.has(s.id)); let sent = 0;
+  for (const s of mine) {
+    S.syncing = { done: sent, total: mine.length, bytes: 0, got: 0, label: s.title, up: true }; render(true);
+    const u = new URL(S.pc.base + '/api/sync/song'); u.searchParams.set('t', S.pc.code);
+    u.searchParams.set('meta', JSON.stringify({ id: s.id, title: s.title, artist: s.artist, duration: s.duration, parent: s.parent, tags: s.tags }));
+    let r = await fetch(u, { method: 'POST', body: await DB.get('files', 'a:' + s.id), headers: { 'Content-Type': 'application/octet-stream' }, signal: AbortSignal.timeout(10 * 60000) });
+    if (r.status === 404 || r.status === 405) return { sent, old: true };          // a PC version from before this existed
+    if (!r.ok) { console.warn('not sent', s.title, r.status); continue; }
+    let on = await r.json(); const cover = await DB.get('files', 't:' + s.id).catch(() => null);
+    if (cover && !on.thumb) { const c = new URL(S.pc.base + '/api/sync/cover'); c.searchParams.set('t', S.pc.code); c.searchParams.set('id', s.id); r = await fetch(c, { method: 'POST', body: cover, headers: { 'Content-Type': 'application/octet-stream' }, signal: AbortSignal.timeout(60000) }).catch(() => null); if (r?.ok) on = await r.json(); }
+    S.songs = S.songs.map(x => x.id === s.id ? { ...x, ...on, thumb: on.thumb || x.thumb, local: false } : x); S.byId[s.id] = S.songs.find(x => x.id === s.id);
+    await DB.put('kv', 'library', { songs: S.songs, playlists: S.playlists }); sent++;
+  }
+  return { sent };
+}
+/** right after a song was added or edited: send it now if the PC is around, otherwise the next sync does */
+async function sendToPC() { if (S.pc && !S.syncing && await hello(3000, { silent: true })) sync({ quiet: true }); }
+
 async function sync({ quiet } = {}) {
   if (S.syncing) return;
   if (!S.pc) return go('settings');
   S.syncing = { done: 0, total: 0, bytes: 0, label: 'Connecting to your PC…' }; render();
   try {
     if (!await hello(5000)) { if (!quiet) toast('Can\'t reach your PC. Is MuGo open there, with Phone sync on, and are you on the same Wi-Fi?', true); return; }
+    const up = await pushSongs();
     await pushListens();
     const r = await api('/api/sync/library', { timeout: 15000 }); const lib = await r.json();
     const old = S.byId;
@@ -131,7 +169,7 @@ async function sync({ quiet } = {}) {
     S.syncing = { done: 0, total: need.length, bytes: need.reduce((a, s) => a + (s.size || 0), 0), got: 0, label: '' };
     try { await navigator.storage?.persist?.(); } catch {}
     for (const s of thumbs) {
-      try { const b = await (await fetch(mediaURL('thumb', s.id), { signal: AbortSignal.timeout(15000) })).blob(); await DB.put('files', 't:' + s.id, b); if (urls[s.id]) URL.revokeObjectURL(urls[s.id]); delete urls[s.id]; } catch {}
+      try { const b = await (await fetch(mediaURL('thumb', s.id), { signal: AbortSignal.timeout(15000) })).blob(); await DB.put('files', 't:' + s.id, b); await forgetCover(s.id); } catch {}
     }
     for (const s of need) {
       S.syncing.label = s.title; render(true);
@@ -143,11 +181,13 @@ async function sync({ quiet } = {}) {
       await saveLibrary(lib.songs.filter(x => S.have.has(x.id) && !(S.byId[x.id]?.local)), lib.playlists);
       render(true);
     }
-    for (const s of gone) { await DB.del('files', 'a:' + s.id); await DB.del('files', 't:' + s.id); S.have.delete(s.id); }
+    for (const s of gone) { await DB.del('files', 'a:' + s.id); await DB.del('files', 't:' + s.id); await forgetCover(s.id); S.have.delete(s.id); }
     await saveLibrary(lib.songs.filter(x => S.have.has(x.id)), lib.playlists);
     await DB.put('kv', 'lastSync', Date.now());
     await loadLocal();
-    toast(need.length ? `Synced ${need.length} new song${need.length === 1 ? '' : 's'}` : 'Everything is up to date');
+    const n = k => `${k} song${k === 1 ? '' : 's'}`, did = [up.sent && `${n(up.sent)} sent to your PC`, need.length && `${n(need.length)} copied here`].filter(Boolean).join(', ');
+    if (up.old) toast('Update MuGo on your PC to send songs from this phone to it', true);
+    else if (did || !quiet) toast(did || 'Everything is up to date');
   } catch (e) { toast('Sync stopped: ' + (e.message || e), true); }
   finally { S.syncing = null; render(); }
 }
@@ -222,10 +262,15 @@ function toast(msg, err) {
 }
 function go(tab) { S.tab = tab; S.plOpen = null; ls.set('tab', tab); render(); window.scrollTo(0, 0); }
 const art = (s, cls = '') => `<div class="art ${cls}" data-art="${s ? esc(s.id) : ''}">${icon('music')}</div>`;
-async function fillArt(root = document) {
+async function showArt(el) {
+  const u = await (el.matches('.big, .npbg') ? coverURL : smallURL)(el.dataset.art); if (u) el.innerHTML = `<img src="${u}" alt="" decoding="async">`;
+}
+/** covers are read when they come near the screen, not all at once */
+const near = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { near.unobserve(e.target); showArt(e.target); } }, { rootMargin: '400px' });
+function fillArt(root = document) {
   for (const el of root.querySelectorAll('[data-art]')) {
-    const id = el.dataset.art; if (!id || el.dataset.done) continue; el.dataset.done = 1;
-    const u = await coverURL(id); if (u) el.innerHTML = `<img src="${u}" alt="">`;
+    if (!el.dataset.art || el.dataset.done) continue; el.dataset.done = 1;
+    if (el.closest('.row')) near.observe(el); else showArt(el);
   }
 }
 function songRow(s, i, list) {
@@ -242,7 +287,7 @@ function viewSongs() {
   lists.songs = songs.map(s => s.id);
   const total = songs.reduce((a, s) => a + (s.duration || 0), 0);
   if (!S.songs.length) return emptyState();
-  return `<div class="hero"><h1>Your music</h1><p>${songs.length} songs · ${Math.round(total / 60)} min · all offline</p></div>
+  return `<div class="hero tint" style="${hue([cur()?.id, ...lists.songs].filter(Boolean))}"><h1>Your music</h1><p>${songs.length} songs · ${Math.round(total / 60)} min · all offline</p></div>
     <div class="searchbar">${icon('search')}<input id="q" placeholder="Search your music" value="${esc(S.q)}"></div>
     <div class="actions"><button class="pill grad" data-act="playall">${icon('play')}Play all</button><button class="pill" data-act="shuffleall">${icon('shuffle')}Shuffle</button></div>
     <div class="list">${songs.map((s, i) => songRow(s, i, 'songs')).join('')}</div>`;
@@ -252,7 +297,7 @@ function viewPlaylists() {
     const p = S.findPl(S.plOpen); if (!p) { S.plOpen = null; return viewPlaylists(); }
     const songs = p.songs.map(id => S.byId[id]).filter(s => s && S.have.has(s.id)); lists.pl = songs.map(s => s.id);
     return `<button class="back" data-act="plback">${icon('down')} Playlists</button>
-      <div class="hero"><h1>${esc(p.name)}</h1><p>${songs.length} songs</p></div>
+      <div class="hero tint" style="${hue(lists.pl)}"><h1>${esc(p.name)}</h1><p>${songs.length} songs</p></div>
       <div class="actions"><button class="pill grad" data-act="playpl">${icon('play')}Play</button><button class="pill" data-act="shufflepl">${icon('shuffle')}Shuffle</button></div>
       <div class="list">${songs.map((s, i) => songRow(s, i, 'pl')).join('')}</div>`;
   }
@@ -260,7 +305,7 @@ function viewPlaylists() {
   const pls = [...(liked.length ? [{ id: '__liked', name: 'Liked songs', songs: liked.map(s => s.id) }] : []), ...S.playlists];
   if (!S.playlists.length && !liked.length) return `<div class="hero"><h1>Playlists</h1><p>Playlists you make on your PC appear here after a sync.</p></div>`;
   return `<div class="hero"><h1>Playlists</h1><p>From your PC, kept in sync</p></div>
-    <div class="grid">${pls.map((p, i) => { const ids = p.songs.filter(id => S.have.has(id)); return `<button class="pl" data-pl="${esc(p.id)}" style="--i:${i}">
+    <div class="grid">${pls.map((p, i) => { const ids = p.songs.filter(id => S.have.has(id)); return `<button class="pl" data-pl="${esc(p.id)}" style="--i:${i};${hue(ids)}">
       <div class="mosaic">${ids.slice(0, 4).map(id => art(S.byId[id])).join('') || art(null)}</div><b>${esc(p.name)}</b><small>${ids.length} songs</small></button>`; }).join('')}</div>`;
 }
 function emptyState() {
@@ -268,9 +313,11 @@ function emptyState() {
     <p>${S.pc ? 'Paired with your PC. Sync to copy your songs onto this phone.' : Native ? 'Find a song on YouTube and keep it on this phone, or copy your library over from your PC.' : 'Get all the music from MuGo on your PC onto this phone, and play it anywhere, even with no internet.'}</p>
     ${S.pc ? `<button class="pill grad big" data-act="sync">${icon('sync')}Sync now</button>` : `${Native ? `<button class="pill grad big" data-act="find">${icon('search')}Find songs</button>` : ''}<button class="pill ${Native ? '' : 'grad'} big" data-act="settings">${icon('wifi')}Connect to your PC</button>`}</div>`;
 }
+const hue = ids => { const s = ids.map(id => S.byId[id]).find(s => s?.color); return s ? `--c:${s.color}` : ''; };
+const TONES = [['ember', 'Black and red', '#e2352b', '#150c0b'], ['mango', 'Mango', '#ffb01f', '#16241c'], ['lagoon', 'Lagoon', '#17b5a4', '#0d1d20'], ['cobalt', 'Cobalt', '#2f6fed', '#0f1830'], ['orchid', 'Orchid', '#c13fc4', '#231028']];
 function viewSettings() {
   const pc = S.pc;
-  return `<div class="hero"><h1>Sync</h1><p>Your phone copies the music from MuGo on your PC over your home Wi-Fi.</p></div>
+  return `<div class="hero"><h1>Sync</h1><p>Your phone and your PC share their songs over your home Wi-Fi.</p></div>
     <div class="card">
       <div class="status ${S.online ? 'ok' : ''}"><i></i>${pc ? (S.online ? `Connected to <b>${esc(pc.name || 'your PC')}</b>` : 'PC not reachable right now') : 'Not paired yet'}</div>
       ${pc ? `<div class="kv"><span>PC address</span><b>${esc(pc.base.replace(/^https?:\/\//, ''))}</b></div>` : ''}
@@ -290,8 +337,9 @@ function viewSettings() {
         <li>If the PC lists other addresses under “Also try”, type one of those instead.</li>
         <li>Test the address: open <b>http://${pc ? esc(pc.base.replace(/^https?:\/\//, '')) : 'PC-ADDRESS:7778'}/m</b> in Chrome on this phone. If that page doesn't load either, the network is blocking it.</li>
         <li>After a connection attempt, the PC's settings show whether the phone got through.</li></ol></details>
+    <div class="card"><h3>Colour</h3><div class="tones">${TONES.map(([v, l, a, b]) => `<button class="tone ${ls.get('tone', 'ember') === v ? 'on' : ''}" data-tone="${v}" aria-label="${l}" style="--a:${a};--b2:${b}"></button>`).join('')}</div></div>
     <div class="card"><h3>On this phone</h3><div class="kv"><span>Songs</span><b>${S.have.size}</b></div><div class="kv"><span>Space used</span><b id="used">…</b></div>
-      <p class="muted">Songs deleted on your PC are removed here on the next sync. Songs you found or edited on this phone stay until you delete them here. What you listen to here counts towards your MuGo recaps.</p></div>`;
+      <p class="muted">Songs deleted on your PC are removed here on the next sync. Songs you find or edit on this phone are sent to your PC, too. What you listen to here counts towards your MuGo recaps.</p></div>`;
 }
 function bar() {
   const s = cur(); if (!s) return '';
@@ -313,8 +361,8 @@ function npView() {
 function syncBanner() {
   const y = S.syncing; if (!y) return '';
   const pct = y.bytes ? Math.min(100, (y.got + (y.cur || 0)) / y.bytes * 100) : 0;
-  return `<div class="syncing"><div class="sp">${icon('sync')}</div><div class="rt"><b>${y.total ? `Syncing ${y.done + 1 > y.total ? y.total : y.done + 1} of ${y.total}` : y.label || 'Checking…'}</b>
-    <small>${y.total ? esc(y.label) + ' · ' + fmtBytes(y.got + (y.cur || 0)) + ' of ' + fmtBytes(y.bytes) : 'Comparing with your PC'}</small><div class="pb"><i style="width:${pct}%"></i></div></div></div>`;
+  return `<div class="syncing"><div class="sp">${icon('sync')}</div><div class="rt"><b>${y.total ? `${y.up ? 'Sending' : 'Syncing'} ${y.done + 1 > y.total ? y.total : y.done + 1} of ${y.total}` : y.label || 'Checking…'}</b>
+    <small>${y.total ? esc(y.label) + (y.up ? '' : ' · ' + fmtBytes(y.got + (y.cur || 0)) + ' of ' + fmtBytes(y.bytes)) : 'Comparing with your PC'}</small><div class="pb"><i style="width:${pct}%"></i></div></div></div>`;
 }
 let rq = 0;
 function render(light) {
@@ -371,6 +419,7 @@ async function pair() {
 
 app.addEventListener('click', e => {
   const t = e.target.closest('[data-tab]'); if (t) return go(t.dataset.tab);
+  const tn = e.target.closest('.tone'); if (tn) { ls.set('tone', tn.dataset.tone); document.documentElement.dataset.tone = tn.dataset.tone; return render(); }
   const pl = e.target.closest('[data-pl]'); if (pl) { S.plOpen = pl.dataset.pl; render(); return window.scrollTo(0, 0); }
   const more = e.target.closest('[data-more]'); if (more) return songSheet(more.dataset.more);
   const row = e.target.closest('[data-play]');
@@ -400,14 +449,14 @@ function sheet(html, onclick) {
   el.addEventListener('click', e => { if (e.target === el) return close(); const b = e.target.closest('[data-do]'); if (b) { close(); onclick(b.dataset.do); } });
   document.body.appendChild(el);
 }
-function songSheet(id) {
+function songSheet(id) {   // synced songs are managed on the PC; only songs that are just here can be deleted here
   const s = S.byId[id]; if (!s) return;
   const row = (k, ic, label, cls = '') => `<button class="opt ${cls}" data-do="${k}">${icon(ic)}<span>${label}</span></button>`;
   sheet(`<div class="sheet-head">${art(s)}<div class="rt"><b>${esc(s.title)}</b><small>${esc(s.artist || 'Unknown artist')}</small></div></div>
     ${row('next', 'next', 'Play next')}${row('edit', 'edit', 'Edit')}${s.local ? row('del', 'trash', 'Delete from this phone', 'bad') : ''}`, async k => {
     if (k === 'next') { if (!P.queue.length) return playList([id]); P.queue = P.queue.filter((x, i) => x !== id || i === P.i); P.i = Math.max(0, P.queue.indexOf(cur()?.id)); P.queue.splice(P.i + 1, 0, id); toast('Playing next'); }
     if (k === 'edit') Editor.open(id);
-    if (k === 'del') sheet(`<h3>Delete “${esc(s.title)}”?</h3><p class="muted" style="margin-bottom:14px">It is only on this phone, so it will be gone.</p><button class="pill big bad" data-do="yes">Delete</button><button class="pill big" data-do="no">Keep</button>`, async a => { if (a === 'yes') { await removeLocal(id); toast('Deleted'); } });
+    if (k === 'del') sheet(`<h3>Delete “${esc(s.title)}”?</h3><p class="muted" style="margin-bottom:14px">It hasn\'t been sent to your PC, so it will be gone.</p><button class="pill big bad" data-do="yes">Delete</button><button class="pill big" data-do="no">Keep</button>`, async a => { if (a === 'yes') { await removeLocal(id); toast('Deleted'); } });
   });
   fillArt(document.querySelector('.sheet:last-child'));
 }

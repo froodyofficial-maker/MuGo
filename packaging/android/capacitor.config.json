@@ -2,7 +2,7 @@
   "appId": "app.mugo.music",
   "appName": "MuGo",
   "webDir": "www",
-  "backgroundColor": "#0c1310",
+  "backgroundColor": "#090707",
   "server": { "androidScheme": "http", "cleartext": true },
-  "android": { "allowMixedContent": true, "backgroundColor": "#0c1310" }
+  "android": { "allowMixedContent": true, "backgroundColor": "#090707" }
 }

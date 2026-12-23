@@ -6,14 +6,15 @@
 <title>MuGo</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <script>/* light or dark before the first paint */
-(function () { var t = 'dark'; try { t = JSON.parse(localStorage.getItem('mugo.theme')) || t; } catch (e) {}
+(function () { var t = 'dark', c = 'ember'; try { t = JSON.parse(localStorage.getItem('mugo.theme')) || t; c = JSON.parse(localStorage.getItem('mugo.tone')) || c; } catch (e) {}
+  document.documentElement.dataset.tone = c;
   document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t; })();</script>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/extras.css">
 </head>
 <body>
 <div id="intro" hidden aria-hidden="true">
-  <div class="in-mark"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ffb01f"/><path d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#16211b"/></svg></div>
+  <div class="in-mark"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" class="lm-a"/><path d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" class="lm-b"/></svg></div>
   <div class="in-word">MuGo</div></div>
 <script>(function () { try { if (JSON.parse(localStorage.getItem('mugo.introAnim')) === false) return; } catch (e) {}
   var el = document.getElementById('intro'); el.hidden = false;
@@ -24,8 +25,8 @@
 <main class="main" id="main"><section class="view" id="view"></section></main>
 
 <!-- ============ SIDEBAR ============ -->
-<aside class="sidebar" data-glass="panel">
-  <a class="logo" href="#/" data-nav><span class="logo-mark"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ffb01f"/><path d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" fill="#16211b"/></svg></span><span class="logo-text">MuGo</span></a>
+<aside class="sidebar"><span class="side-back"></span><span class="side-rim" data-glass="rim"></span>
+  <a class="logo" href="#/" data-nav><span class="logo-mark"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" class="lm-a"/><path d="M12 22.5a3 3 0 1 1-2-2.83V9.5l12-2.5v12a3 3 0 1 1-2-2.83V10.2l-8 1.7z" class="lm-b"/></svg></span><span class="logo-text">MuGo</span></a>
   <nav class="nav" id="nav"><span class="nav-ind" id="navInd"></span>
     <a href="#/" data-route="home" title="Home"><i data-icon="home"></i><span>Home</span></a>
     <a href="#/youtube" data-route="youtube" title="YouTube"><i data-icon="video"></i><span>YouTube</span></a>
@@ -92,7 +93,7 @@
     <div class="np-info">
       <h1 class="np-title"></h1>
       <div class="np-artist"></div>
-      <canvas class="np-viz" id="npViz"></canvas>
+      <canvas class="np-viz" id="npViz" title="Click for another look"></canvas>
       <div class="p-seek np-seek">
         <span class="np-cur">0:00</span>
         <div class="range" id="npSeek"><div class="range-buf"></div><div class="range-fill"></div><div class="range-thumb"></div></div>

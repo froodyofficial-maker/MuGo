@@ -4,8 +4,9 @@
    Mirrors the server's effects (mugo/server.py → fx_lines) closely enough
    to preview them live while editing. The saved file is always rendered by
    the server, so these are tuned to sound alike, not to be bit-exact.
-   Chain:  [pre]  vocals → EQ → drive → bitcrush → radio → lo-fi → chorus →
-                  flanger → phaser → vibrato → tremolo → echo → width
+   Chain:  [pre]  vocals → EQ → muffle → air → drive → bitcrush → radio → robot →
+                  lo-fi → chorus → flanger → phaser → vibrato → tremolo → stutter →
+                  echo → width → spread → side to side
            (3D / 8D and reverb sit between pre and post in the Studio)
            [post] punch (compressor) → auto level → volume
    ===================================================================== */
@@ -14,6 +15,7 @@ const Effects = (() => {
     eq: [0, 0, 0, 0, 0], vocals: 0, width: 1, drive: 0, crush: 0, radio: 0, lofi: 0,
     chorus: 0, flanger: 0, phaser: 0, trem: 0, tremRate: 5, vib: 0, vibRate: 5,
     echo: 0, echoTime: 350, echoFb: .35, punch: 0, gain: 0, loud: 'off',
+    muffle: 0, air: 0, robot: 0, stutter: 0, stutterRate: 8, spread: 0, pan: 0, panRate: .2,
   };
   const fresh = () => JSON.parse(JSON.stringify(DEFAULTS));
   const EQ_BANDS = [['lowshelf', 60, 0, 'Sub bass', '60 Hz'], ['peaking', 250, 1, 'Low mids', '250 Hz'], ['peaking', 1000, 1, 'Mids', '1 kHz'],
@@ -31,6 +33,18 @@ const Effects = (() => {
     { id: 'concert', label: 'Concert hall', icon: 'library', reverb: 'hall', reverbAmount: .6, fx: { width: 1.3, punch: .2 } },
     { id: 'echo', label: 'Echo chamber', icon: 'refresh', fx: { echo: .55, echoTime: 380, echoFb: .45, width: 1.2 } },
     { id: '16d', label: '16D', icon: 'headphones', eightD: 'all' },
+    { id: 'spedup', label: 'Sped up', icon: 'ffwd', speed: 1.15, pitch: 'vinyl', fx: { eq: [1, 0, 0, 1, 1] } },
+    { id: 'daycore', label: 'Daycore', icon: 'rew', speed: .88, pitch: 'vinyl', warm: true, fx: { eq: [3, 1, 0, 0, 0] } },
+    { id: 'underwater', label: 'Underwater', icon: 'wave', reverb: 'room', reverbAmount: .5, fx: { muffle: .72, chorus: .45, vib: .1, vibRate: 1.5 } },
+    { id: 'nextdoor', label: 'Party next door', icon: 'home', reverb: 'room', reverbAmount: .55, fx: { muffle: .88, eq: [5, 1, 0, 0, 0] } },
+    { id: 'stadium', label: 'Stadium', icon: 'volume', reverb: 'hall', reverbAmount: .8, fx: { spread: .5, width: 1.3, echo: .12, echoTime: 140 } },
+    { id: 'phonk', label: 'Phonk', icon: 'bolt', speed: .92, pitch: 'vinyl', fx: { eq: [8, 2, 0, 1, 2], drive: .45, crush: .1, punch: .5 } },
+    { id: 'dream', label: 'Dreamy', icon: 'sparkles', speed: .9, pitch: 'vinyl', reverb: 'dreamy', reverbAmount: .75, fx: { chorus: .35, vib: .08, air: .3 } },
+    { id: 'crystal', label: 'Crystal clear', icon: 'sparkles', fx: { air: .8, spread: .3, eq: [0, 0, 0, 1, 3] } },
+    { id: 'drift', label: 'Side to side', icon: 'shuffle', fx: { pan: .9, panRate: .15, width: 1.3 } },
+    { id: 'stutter', label: 'Stutter', icon: 'chart', fx: { stutter: .85, stutterRate: 8, air: .3 } },
+    { id: 'robot', label: 'Robot', icon: 'gear', fx: { robot: .8, crush: .15 } },
+    { id: '8bit', label: '8-bit', icon: 'dial', fx: { crush: .85, width: .6 } },
   ];
 
   /* auto gain, same table as the server (measured on real music at 0 / 50 / 100 %) */
@@ -121,6 +135,19 @@ const Effects = (() => {
     st.trem = { in: G(), out: G() }; { const tg = G(1); st.trem.in.connect(tg).connect(st.trem.out); st.trem.tg = tg; st.trem.lfo = lfo(5, 0, tg.gain); }
     // echo with feedback
     st.echo = stage(); { const dl = ctx.createDelay(2), fb = G(.35); dl.delayTime.value = .35; st.echo.feed.connect(dl); dl.connect(fb).connect(dl); dl.connect(st.echo.wet); st.echo.dl = dl; st.echo.fb = fb; }
+    // behind a wall: two steep low-passes
+    st.muf = stage(); { const a = LP(16000), b = LP(16000); st.muf.feed.connect(a).connect(b).connect(st.muf.wet); st.muf.lp = [a, b]; }
+    // air: soft new harmonics above 4.5 kHz, added on top
+    st.air = stage(); st.air.feed.connect(HP(4500)).connect(G(dbGain(18))).connect(shaper(1)).connect(HP(4500)).connect(G(dbGain(-12))).connect(st.air.wet);
+    // robot: ring modulator
+    st.rob = stage(); { const r = G(0), o = ctx.createOscillator(); o.frequency.value = 55; o.connect(r.gain); o.start(); st.rob.feed.connect(r).connect(G(dbGain(3))).connect(st.rob.wet); }
+    // stutter: a sine squared off by a soft clipper switches the sound on and off
+    st.stu = { in: G(), out: G() }; { const g = G(1), o = ctx.createOscillator(), depth = G(0); o.frequency.value = 8; o.connect(shaper(8)).connect(depth).connect(g.gain); o.start(); st.stu.in.connect(g).connect(st.stu.out); Object.assign(st.stu, { g, o, depth }); }
+    // spread: the right ear hears it a moment later
+    st.spr = stage(); { const sp = ctx.createChannelSplitter(2), m = ctx.createChannelMerger(2), dl = ctx.createDelay(.1); st.spr.feed.connect(sp); sp.connect(m, 0, 0); sp.connect(dl, 1); dl.connect(m, 0, 1); m.connect(st.spr.wet); st.spr.dl = dl; }
+    // side to side
+    st.pan = { in: G(), out: G() }; { const sp = ctx.createChannelSplitter(2), m = ctx.createChannelMerger(2), l = G(1), r = G(1), o = ctx.createOscillator(), a = G(0), b = G(0); o.frequency.value = .2; o.connect(a).connect(l.gain); o.connect(b).connect(r.gain); o.start();
+      st.pan.in.channelCount = 2; st.pan.in.channelCountMode = 'explicit'; st.pan.in.connect(sp); sp.connect(l, 0); sp.connect(r, 1); l.connect(m, 0, 0); r.connect(m, 0, 1); m.connect(st.pan.out); Object.assign(st.pan, { l, r, a, b, o }); }
     // stereo width (mid/side)
     st.wid = { in: G(), out: G() }; { const sp = ctx.createChannelSplitter(2), m = ctx.createChannelMerger(2);
       st.wid.ll = G(1); st.wid.lr = G(0); st.wid.rl = G(0); st.wid.rr = G(1);
@@ -135,17 +162,21 @@ const Effects = (() => {
     const add = (inN, outN) => { node.connect(inN); node = outN; };
     add(st.voc.in, st.voc.out); add(mk.vocals, mk.vocals);
     st.eq.forEach(b => add(b, b));
+    add(st.muf.in, st.muf.out); add(st.air.in, st.air.out);
     add(st.drv.in, st.drv.out); add(mk.drive, mk.drive);
     add(st.cr.in, st.cr.out);
     add(st.rad.in, st.rad.out); add(mk.radio, mk.radio);
+    add(st.rob.in, st.rob.out);
     add(st.lofi.in, st.lofi.out); add(mk.lofi, mk.lofi);
     add(st.cho.in, st.cho.out); add(mk.chorus, mk.chorus);
     add(st.fla.in, st.fla.out); add(mk.flanger, mk.flanger);
     add(st.pha.in, st.pha.out); add(mk.phaser, mk.phaser);
     add(st.vib.in, st.vib.out);
     add(st.trem.in, st.trem.out); add(mk.trem, mk.trem);
+    add(st.stu.in, st.stu.out);
     add(st.echo.in, st.echo.out); add(mk.echo, mk.echo);
     add(st.wid.in, st.wid.out);
+    add(st.spr.in, st.spr.out); add(st.pan.in, st.pan.out);
     node.connect(pre.output);
 
     // post: compressor → auto level (matches the original, like the saved file) → volume
@@ -190,6 +221,11 @@ const Effects = (() => {
         set(st.echo.dl.delayTime, fx.echoTime / 1000); set(st.echo.fb.gain, fx.echoFb); a(st.echo, fx.echo * .8, 1); set(mk.echo.gain, dbGain(makeup('echo', fx.echo)));
         const w = fx.width, aa = .5 + .5 * w, bb = .5 - .5 * w;
         set(st.wid.ll.gain, aa); set(st.wid.rr.gain, aa); set(st.wid.lr.gain, bb); set(st.wid.rl.gain, bb);
+        const mf = 16000 * Math.pow(420 / 16000, fx.muffle); st.muf.lp.forEach(b => set(b.frequency, mf)); a(st.muf, fx.muffle > .01 ? 1 : 0, fx.muffle > .01 ? 0 : 1);
+        a(st.air, fx.air * .6, 1); a(st.rob, fx.robot);
+        st.stu.o.frequency.value = fx.stutterRate; set(st.stu.g.gain, 1 - fx.stutter / 2); set(st.stu.depth.gain, fx.stutter / 2);
+        set(st.spr.dl.delayTime, fx.spread > .01 ? Math.round(2 + 20 * fx.spread) / 1000 : 0); a(st.spr, fx.spread > .01 ? 1 : 0, fx.spread > .01 ? 0 : 1);
+        st.pan.o.frequency.value = fx.panRate; set(st.pan.l.gain, 1 - fx.pan / 2); set(st.pan.r.gain, 1 - fx.pan / 2); set(st.pan.a.gain, -fx.pan / 2); set(st.pan.b.gain, fx.pan / 2);
         const p = fx.punch;
         set(comp.threshold, p > .01 ? -10 - 20 * p : 0); set(comp.ratio, p > .01 ? 2 + 4 * p : 1); set(compMk.gain, dbGain(makeup('punch', p)));
         set(vol.gain, dbGain(fx.gain));

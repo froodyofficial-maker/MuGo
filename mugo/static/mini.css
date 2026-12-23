@@ -1,18 +1,18 @@
 /* MuGo mini player: a slab of glass over the artwork */
-:root { color-scheme: dark; font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
+:root { color-scheme: dark; --ac: #e2352b; --on-ac: #fff; font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
 @font-face { font-family: "Inter MuGo"; font-weight: 100 900; src: url(fonts/inter-latin-opsz-normal.woff2) format("woff2"); }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #17251d; color: #f2f6f1; overflow: hidden; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; background: #120d0c; color: #f7f4f3; overflow: hidden; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .ic { width: 18px; height: 18px; display: block; }
 .mini { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 10px 0 12px; overflow: hidden; }
 .mini-bg { position: absolute; inset: -20px; pointer-events: none; }
 .mini-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(26px) saturate(140%) brightness(.42); } .mini-bg img:not([src]) { display: none; }
 .mini > *:not(.mini-bg) { position: relative; z-index: 1; }
-.mini-art { width: 64px; height: 64px; border-radius: 8px; overflow: hidden; flex: none; background: rgba(225,245,232,.1); box-shadow: 3px 5px 30px rgba(0,0,0,.22); transition: transform .3s cubic-bezier(.32,.72,0,1); }
+.mini-art { width: 64px; height: 64px; border-radius: 8px; overflow: hidden; flex: none; background: rgba(255,234,230,.1); box-shadow: 3px 5px 30px rgba(0,0,0,.22); transition: transform .3s cubic-bezier(.32,.72,0,1); }
 .mini-art:active, .mini-ctrl button:active { transform: scale(.95); }
 .mini-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mini-art .ph { display: none; width: 100%; height: 100%; place-items: center; color: rgba(225,245,232,.45); }
+.mini-art .ph { display: none; width: 100%; height: 100%; place-items: center; color: rgba(255,234,230,.45); }
 .mini-art.noimg img { display: none; } .mini-art.noimg .ph { display: grid; }
 .mini-meta { flex: 1; min-width: 0; }
 .mini-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -23,9 +23,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .mini-ctrl { display: flex; align-items: center; gap: 2px; }
 .mini-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .2s, transform .3s cubic-bezier(.32,.72,0,1); }
 .mini-ctrl button:hover, .mini-side button:hover { background: rgba(255,255,255,.14); }
-.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: #ffb01f; color: #16211b; }
+.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: var(--ac); color: var(--on-ac); }
 .mini-side { display: flex; flex-direction: column; }
 .mini-side button { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.7); }
 .mini-side .ic { width: 14px; height: 14px; }
-.mini-like.on { color: #ffb01f; }
+.mini-like.on { color: var(--ac); filter: brightness(1.35); }
 .mini.empty .mini-ctrl, .mini.empty .mini-progress, .mini.empty .mini-times, .mini.empty .mini-like { opacity: .4; pointer-events: none; }

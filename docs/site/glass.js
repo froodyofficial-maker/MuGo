@@ -6,9 +6,10 @@
    Snell's law gives the direction the light takes through the slab, and
    the distance it travels sideways is written into a displacement map.
    The browser then bends the live page behind the element with that map
-   (backdrop-filter + feDisplacementMap). Red, green and blue bend by
-   slightly different amounts, like in real glass, and the same normals
-   give the light catching the rim.
+   (backdrop-filter + feDisplacementMap). In the clear buttons red,
+   green and blue bend by slightly different amounts, like in real glass (that
+   takes three passes, too many for panels that things scroll behind). The same
+   normals give the light catching the rim.
 
    Where the browser can't do this, app.css falls back to a plain blur.
    ===================================================================== */
@@ -17,9 +18,10 @@ const Glass = (() => {
   const can = /Chrome\/|Chromium\//.test(navigator.userAgent) && CSS.supports('backdrop-filter', 'url(#a)');
   //            bezel  depth  index  frost  dispersion  rim
   const KINDS = {
-    bar:   { bezel: 22, depth: 46, n: 1.5, frost: 5,  split: .10, rim: .75 },   // floating bars
-    pill:  { bezel: 14, depth: 26, n: 1.5, frost: 4,  split: .10, rim: .8 },    // capsules and round buttons
+    bar:   { bezel: 22, depth: 46, n: 1.5, frost: 5,  split: 0,   rim: .75 },   // floating bars
+    pill:  { bezel: 14, depth: 26, n: 1.5, frost: 4,  split: 0,   rim: .8 },    // capsules and round buttons
     lens:  { bezel: 16, depth: 34, n: 1.5, frost: 1,  split: .14, rim: .9 },    // clear buttons over artwork
+    rim:   { bezel: 24, depth: 40, n: 1.5, frost: 10, split: 0,   rim: .55, side: 1, sat: 1 },   // right-hand edge of a bigger panel
     panel: { bezel: 20, depth: 40, n: 1.5, frost: 12, split: 0,   rim: .55 },   // sidebar, queue, menus
   };
   let defs = null, on = true;
@@ -36,7 +38,7 @@ const Glass = (() => {
     return Math.tan(i - r) * (height(t) * k.bezel + k.depth);
   }
   function maps(w, h, rad, k) {
-    const bezel = Math.min(k.bezel, w / 2, h / 2), N = 128;
+    const bezel = Math.min(k.bezel, k.side ? w : w / 2, h / 2), N = 128;
     const lut = Array.from({ length: N + 1 }, (_, j) => Math.min(bend(j / N, k), bezel * 1.6)), max = Math.max(...lut) || 1;
     const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); return [c, x, x.createImageData(w, h)]; };
     const [c1, x1, d1] = mk(), [c2, x2, d2] = mk();
@@ -45,7 +47,7 @@ const Glass = (() => {
       const o = (y * w + x) * 4;
       // signed distance to the rounded rectangle, and the direction to its edge
       const px = x + .5 - w / 2, py = y + .5 - h / 2;
-      const qx = Math.abs(px) - (w / 2 - rad), qy = Math.abs(py) - (h / 2 - rad);
+      const qx = (k.side && px < 0 ? -1e4 : Math.abs(px) - (w / 2 - rad)), qy = Math.abs(py) - (h / 2 - rad);
       let nx, ny, dist;
       if (qx > 0 && qy > 0) { const l = Math.hypot(qx, qy) || 1; nx = qx / l; ny = qy / l; dist = rad - l; }
       else if (qx > qy) { nx = 1; ny = 0; dist = rad - qx; }
@@ -75,7 +77,7 @@ const Glass = (() => {
       [[1 - k.split, 'r'], [1, 'g'], [1 + k.split, 'b']].forEach(([s, c], i) => { push(m.scale * s, 'd' + c); only(i, 'd' + c, c); });
       el('feBlend', { in: 'r', in2: 'g', mode: 'screen', result: 'rg' }, f); el('feBlend', { in: 'rg', in2: 'b', mode: 'screen', result: 'bent' }, f);
     } else push(m.scale, 'bent');
-    el('feColorMatrix', { in: 'bent', type: 'saturate', values: 1.5, result: 'vivid' }, f);
+    el('feColorMatrix', { in: 'bent', type: 'saturate', values: k.sat || 1.5, result: 'vivid' }, f);
     el('feImage', { href: m.rim, result: 'rim', preserveAspectRatio: 'none', ...box }, f);
     el('feBlend', { in: 'rim', in2: 'vivid', mode: 'normal' }, f);
     cache.set(id, f);
@@ -85,7 +87,7 @@ const Glass = (() => {
   function paint(e) {
     if (!e.isConnected) { ro?.unobserve(e); seen.delete(e); return; }
     const w = e.offsetWidth, h = e.offsetHeight;
-    if (!on || !can) { e.style.backdropFilter = ''; e._glass = null; return; }
+    if (!on || !can) { e.style.backdropFilter = on ? '' : 'none'; e._glass = null; return; }
     if (w < 8 || h < 8) return;
     const kind = KINDS[e.dataset.glass] ? e.dataset.glass : 'bar';
     const rad = Math.round(Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, w / 2, h / 2));

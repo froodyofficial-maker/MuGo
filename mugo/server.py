@@ -159,6 +159,67 @@ def shrink_thumb(path: Path, max_w: int = 720) -> None:
         tmp.unlink(missing_ok=True)
 
 
+SMALL_DIR = THUMB_DIR / "small"      # 320px copies for lists and grids: decoding big covers makes scrolling stutter
+_art_wake = threading.Event()
+
+
+def small_thumb(song: dict) -> Path | None:
+    """The 320px copy of a cover, made the first time it is needed."""
+    src, out = THUMB_DIR / f"{song['id']}.jpg", SMALL_DIR / f"{song['id']}-{song.get('thumbVer') or 0}.jpg"
+    if out.exists():
+        return out
+    if not src.exists():
+        return None
+    SMALL_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = SMALL_DIR / f"{uuid.uuid4().hex}.tmp.jpg"
+    try:
+        _ff(["-loglevel", "error", "-i", str(src), "-frames:v", "1", "-vf", "scale='min(320,iw)':-2", "-q:v", "4", str(tmp)])
+        os.replace(tmp, out)
+        return out
+    except Exception:
+        return None
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def cover_color(path: Path) -> str | None:
+    """The colour a cover is remembered by, as "r, g, b": its most common vivid hue, at a lightness that works as a tint."""
+    import colorsys
+    try:
+        raw = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-frames:v", "1",
+                              "-vf", "scale=24:24", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except OSError:
+        return None
+    if len(raw) < 24 * 24 * 3:
+        return None
+    hues = [[0.0, 0.0, 0.0] for _ in range(24)]          # weight, and the hue as a point on the circle
+    import math
+    for i in range(0, 24 * 24 * 3, 3):
+        h, l, sat = colorsys.rgb_to_hls(*(c / 255 for c in raw[i:i + 3]))
+        w = sat * (1 - abs(2 * l - 1)) ** 0.7
+        b = hues[int(h * 24) % 24]
+        b[0] += w; b[1] += w * math.cos(h * math.tau); b[2] += w * math.sin(h * math.tau)
+    best = max(range(24), key=lambda k: hues[k][0] + 0.5 * (hues[k - 1][0] + hues[(k + 1) % 24][0]))
+    x, y = (sum(hues[(best + d) % 24][j] for d in (-1, 0, 1)) for j in (1, 2))
+    grey = sum(b[0] for b in hues) / 576 < 0.035          # black and white artwork stays neutral
+    r, g, b = colorsys.hls_to_rgb((math.atan2(y, x) / math.tau) % 1, 0.52, 0.08 if grey else 0.68)
+    return f"{round(r * 255)}, {round(g * 255)}, {round(b * 255)}"
+
+
+def art_worker():
+    """In the background: a colour and a small copy for every cover that has none yet."""
+    while True:
+        for song in list(lib.songs.values()):
+            ver = song.get("thumbVer") or 0
+            if song.get("thumb") and song.get("colorVer") != ver:
+                song.update(color=cover_color(THUMB_DIR / f"{song['id']}.jpg"), colorVer=ver)
+                small_thumb(song)
+                lib.mark_dirty()
+        _art_wake.wait(20)
+        _art_wake.clear()
+
+
 def fetch_thumb(vid: str, url: str | None = None) -> bool:
     candidates = [url] if url else []
     candidates += [
@@ -627,6 +688,7 @@ FX_DEFAULTS = {
     "eq": [0, 0, 0, 0, 0], "vocals": 0, "width": 1, "drive": 0, "crush": 0, "radio": 0, "lofi": 0,
     "chorus": 0, "flanger": 0, "phaser": 0, "trem": 0, "tremRate": 5, "vib": 0, "vibRate": 5,
     "echo": 0, "echoTime": 350, "echoFb": 0.35, "punch": 0, "gain": 0, "loud": "off",
+    "muffle": 0, "air": 0, "robot": 0, "stutter": 0, "stutterRate": 8, "spread": 0, "pan": 0, "panRate": 0.2,
 }
 LOUDNESS = {"streaming": -14, "loud": -9, "max": -7}
 
@@ -644,6 +706,8 @@ def clean_fx(raw) -> dict:
         "trem": num("trem", 0, 1), "tremRate": num("tremRate", 0.5, 16), "vib": num("vib", 0, 1),
         "vibRate": num("vibRate", 0.5, 12), "echo": num("echo", 0, 1), "echoTime": num("echoTime", 40, 1500),
         "echoFb": num("echoFb", 0, 0.9), "punch": num("punch", 0, 1), "gain": num("gain", -18, 18),
+        "muffle": num("muffle", 0, 1), "air": num("air", 0, 1), "robot": num("robot", 0, 1), "stutter": num("stutter", 0, 1),
+        "stutterRate": num("stutterRate", 1, 16), "spread": num("spread", 0, 1), "pan": num("pan", 0, 1), "panRate": num("panRate", 0.05, 4),
         "loud": raw.get("loud") if raw.get("loud") in LOUDNESS else "off",
     }
 
@@ -700,6 +764,11 @@ def fx_lines(lines: list, last: str, fx: dict, total: float) -> str:
           for (t, f, q), g in zip(EQ_BANDS, fx["eq"]) if abs(g) > 0.05]
     if eq:
         step(",".join(eq))
+    if fx["muffle"] > 0.01:  # behind a wall / under water
+        f = 16000 * (420 / 16000) ** fx["muffle"]
+        step(f"lowpass=f={f:.0f},lowpass=f={f:.0f}")
+    if fx["air"] > 0.01:     # exciter: new, soft harmonics above 4.5 kHz
+        blend("highpass=f=4500,volume=18dB,asoftclip=type=tanh,highpass=f=4500,volume=-12dB", fx["air"] * 0.6, 1)
     if fx["drive"] > 0.01:   # tube-style saturation: push into a soft clipper, then level back down
         d = fx["drive"]; pre = 2 + 22 * d
         blend(f"volume={pre:.2f}dB,asoftclip=type=tanh,volume={-pre * 0.62:.2f}dB", min(1, 0.35 + d), max(0, 0.65 - d))
@@ -710,6 +779,8 @@ def fx_lines(lines: list, last: str, fx: dict, total: float) -> str:
     if fx["radio"] > 0.01:   # telephone / old radio band
         blend("highpass=f=420,highpass=f=420,lowpass=f=3300,lowpass=f=3300,volume=8dB,asoftclip=type=tanh,volume=-2dB", fx["radio"])
         step(f"volume={makeup('radio', fx['radio']):.2f}dB")
+    if fx["robot"] > 0.01:   # ring modulator at 55 Hz
+        blend("aeval='val(0)*sin(2*PI*55*t)|val(1)*sin(2*PI*55*t)':c=same,volume=3dB", fx["robot"])
     if fx["lofi"] > 0.01:    # tape: darker, thinner, wobbly, with vinyl crackle
         l = fx["lofi"]
         step(f"highpass=f={40 + 160 * l:.0f},lowpass=f={14000 - 10000 * l:.0f},"
@@ -735,6 +806,9 @@ def fx_lines(lines: list, last: str, fx: dict, total: float) -> str:
         step(f"vibrato=f={fx['vibRate']:.2f}:d={0.05 + 0.6 * fx['vib']:.3f}")
     if fx["trem"] > 0.01:
         step(f"tremolo=f={fx['tremRate']:.2f}:d={0.9 * fx['trem']:.3f},volume={makeup('trem', fx['trem']):.2f}dB")
+    if fx["stutter"] > 0.01: # chops the sound on and off, with soft edges so it doesn't click
+        d = fx["stutter"]; g = f"({1 - d / 2:.4f}+{d / 2:.4f}*tanh(8*sin(2*PI*{fx['stutterRate']:.3f}*t)))"
+        step(f"aeval='val(0)*{g}|val(1)*{g}':c=same")
     if fx["echo"] > 0.01:    # repeating echo: 6 taps, each one quieter by the feedback amount
         t, fb, m = fx["echoTime"], fx["echoFb"], fx["echo"]
         taps = [i * t for i in range(1, 7) if i * t < 5000]
@@ -744,6 +818,11 @@ def fx_lines(lines: list, last: str, fx: dict, total: float) -> str:
     if abs(fx["width"] - 1) > 0.01:   # mid/side width: 0 = mono, 1 = original, 2 = extra wide
         w = fx["width"]; a, b = 0.5 + 0.5 * w, 0.5 - 0.5 * w
         step(f"pan=stereo|c0={a:.4f}*c0+{b:.4f}*c1|c1={b:.4f}*c0+{a:.4f}*c1")
+    if fx["spread"] > 0.01:  # one ear hears it a moment later: feels far wider than the speakers
+        step(f"adelay=delays=0|{2 + 20 * fx['spread']:.0f}")
+    if fx["pan"] > 0.01:     # drifts from ear to ear
+        d, w = fx["pan"], f"sin(2*PI*{fx['panRate']:.3f}*t)"
+        step(f"aeval='val(0)*(1-{d:.4f}*(0.5+0.5*{w}))|val(1)*(1-{d:.4f}*(0.5-0.5*{w}))':c=same")
     return last
 
 
@@ -1422,6 +1501,8 @@ def delete_song(sid):
         (AUDIO_DIR / song["file"]).unlink(missing_ok=True)
     (THUMB_DIR / f"{sid}.jpg").unlink(missing_ok=True)
     (THUMB_DIR / f"{sid}.orig.jpg").unlink(missing_ok=True)
+    for f in SMALL_DIR.glob(f"{sid}-*.jpg"):
+        f.unlink(missing_ok=True)
     return jsonify(ok=True)
 
 
@@ -1441,6 +1522,8 @@ def audio(sid):
 @app.get("/media/thumb/<sid>")
 def thumb(sid):
     path = THUMB_DIR / f"{sid}.jpg"
+    if request.args.get("s") and lib.songs.get(sid):
+        path = small_thumb(lib.songs[sid]) or path
     if request.args.get("orig") and (THUMB_DIR / f"{sid}.orig.jpg").exists():
         path = THUMB_DIR / f"{sid}.orig.jpg"     # the cover editor always starts from the original art
     if not path.exists():
@@ -1929,7 +2012,7 @@ def phone_toggle():
 
 def _sync_song(s: dict) -> dict:
     f = AUDIO_DIR / s["file"] if s.get("file") else None
-    return {k: s.get(k) for k in ("id", "title", "artist", "duration", "added", "liked", "parent", "source", "scene", "thumbVer", "plays")} | {
+    return {k: s.get(k) for k in ("id", "title", "artist", "duration", "added", "liked", "parent", "source", "scene", "thumbVer", "plays", "color")} | {
         "thumb": bool(s.get("thumb")), "size": f.stat().st_size if f and f.exists() else 0,
         "ext": f.suffix if f else "", "mtime": int(f.stat().st_mtime) if f and f.exists() else 0}
 
@@ -1946,6 +2029,91 @@ def sync_library():
         songs = [_sync_song(s) for s in lib.songs.values() if s["status"] == "ready" and s.get("file")]
         pls = [{"id": p["id"], "name": p["name"], "songs": p["songs"]} for p in lib.playlists]
     return jsonify(songs=songs, playlists=pls)
+
+
+PHONE_SONG = re.compile(r"[A-Za-z0-9_-]{11}|phone-[a-z0-9]{4,20}")   # found on YouTube, or edited on the phone
+MAX_UPLOAD = 400 * 1024 * 1024
+
+
+@app.post("/api/sync/song")
+def sync_song():
+    """A song that was found or edited on the phone: the audio is the body, its details are in ?meta= (JSON)."""
+    try:
+        meta = json.loads(request.args.get("meta") or "{}")
+        sid = str(meta.get("id") or "")
+        dur = float(meta.get("duration") or 0)
+    except (ValueError, TypeError, AttributeError):
+        return jsonify(error="bad data"), 400
+    if not PHONE_SONG.fullmatch(sid):
+        return jsonify(error="bad song id"), 400
+    if (request.content_length or 0) > MAX_UPLOAD:
+        return jsonify(error="too large"), 413
+    with lib.lock:
+        have = lib.songs.get(sid)
+        if have and have["status"] in ("ready", "queued", "downloading", "processing"):
+            return jsonify(_sync_song(have))
+    tmp = AUDIO_DIR / f"{sid}.upload"
+    out = None
+    try:
+        got = 0
+        with open(tmp, "wb") as f:
+            while chunk := request.stream.read(1 << 20):
+                got += len(chunk)
+                if got > MAX_UPLOAD:
+                    return jsonify(error="too large"), 413
+                f.write(chunk)
+        with open(tmp, "rb") as f:               # .m4a, .webm or .wav, nothing else reaches ffmpeg
+            head = f.read(12)
+        if head[4:8] != b"ftyp" and head[:4] not in (b"\x1aE\xdf\xa3", b"RIFF"):
+            return jsonify(error="that isn't a song"), 400
+        info = probe(tmp)
+        audio_st = next((st for st in info.get("streams") or [] if st.get("codec_type") == "audio"), None)
+        real = float((info.get("format") or {}).get("duration") or 0) or dur
+        if not audio_st or real <= 0:
+            return jsonify(error="that isn't a song"), 400
+        copy = audio_st.get("codec_name") == "aac"
+        out = AUDIO_DIR / f"{sid}.m4a"
+        _ff(["-loglevel", "error", "-i", str(tmp), "-map", "0:a:0", "-vn",
+             *(["-c:a", "copy"] if copy else ["-c:a", "aac", "-b:a", "256k"]), "-movflags", "+faststart", str(out)])
+    except Exception as e:
+        if out:
+            out.unlink(missing_ok=True)
+        print(f"[MuGo] phone song {sid} refused: {e}")
+        return jsonify(error="that isn't a song MuGo can read"), 400
+    finally:
+        tmp.unlink(missing_ok=True)
+    youtube = not sid.startswith("phone-")
+    parent = str(meta.get("parent") or "") or None
+    song = new_song(sid, f"https://www.youtube.com/watch?v={sid}" if youtube else "", str(meta.get("title") or "Song")[:120])
+    song.update(artist=str(meta.get("artist") or "")[:80], duration=round(real, 2), file=out.name, status="ready", progress=100,
+                source="youtube" if youtube else "edit", fromPhone=True)
+    if not youtube:
+        song.update(parent=parent if parent in lib.songs else None, tags=clean_tags(meta.get("tags")))
+    with lib.lock:
+        lib.songs[sid] = song
+        lib.save()
+    print(f"[MuGo] ✓ from the phone: {song['title']}")
+    return jsonify(_sync_song(song))
+
+
+@app.post("/api/sync/cover")
+def sync_cover():
+    song = lib.songs.get(request.args.get("id") or "")
+    if not song or not song.get("fromPhone"):
+        abort(404)
+    if (request.content_length or 0) > 8 * 1024 * 1024:
+        return jsonify(error="too large"), 413
+    data = request.stream.read(8 * 1024 * 1024 + 1)
+    if not data.startswith(b"\xff\xd8") or len(data) > 8 * 1024 * 1024:
+        return jsonify(error="not a JPEG"), 400
+    if not song.get("thumb"):
+        path = THUMB_DIR / f"{song['id']}.jpg"
+        path.write_bytes(data)
+        shrink_thumb(path)
+        song["thumb"] = True
+        lib.save()
+        _art_wake.set()
+    return jsonify(_sync_song(song))
 
 
 @app.post("/api/sync/listens")
@@ -2099,6 +2267,7 @@ def main():
     for _ in range(2):
         threading.Thread(target=worker, daemon=True).start()
     threading.Thread(target=video_worker, daemon=True).start()
+    threading.Thread(target=art_worker, daemon=True).start()
     threading.Thread(target=autosave, daemon=True).start()
 
     print(f"\n  ♪ MuGo is running →  {url}\n  Library folder: {DATA_DIR}\n"
@@ -2182,7 +2351,7 @@ def _tray_loop(opener, on_quit=None):
     ico = BUNDLE_DIR / "packaging" / "mugo.ico"
     if not ico.exists():
         ico = APP_DIR.parent / "packaging" / "mugo.ico"
-    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (255, 176, 31, 255))
+    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (226, 53, 43, 255))
 
     def quit_app(icon, _item):
         try:

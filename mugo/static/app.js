@@ -51,8 +51,10 @@ const api = {
 const S = { songs: [], byId: {}, playlists: [], videos: [], sig: '', route: { name: 'home', arg: null }, search: '', dataDir: '' };
 const ready = s => s && s.status === 'ready';
 const thumb = s => s && s.thumb ? `/media/thumb/${s.id}?v=${s.thumbVer || 0}` : '';
+const thumbS = s => s && s.thumb ? thumb(s) + '&s=1' : '';        // the small copy, for lists and grids
+const tint = s => s && s.color ? `--c:${s.color}` : '';
 const artBase = (s, cls = '') => s && s.thumb
-  ? `<img class="${cls}" src="${thumb(s)}" alt="" loading="lazy" draggable="false">`
+  ? `<img class="${cls}" src="${thumbS(s)}" alt="" loading="lazy" decoding="async" draggable="false">`
   : `<div class="noart ${cls}">${icon('music')}</div>`;
 const artHTML = artBase;
 
@@ -74,7 +76,7 @@ async function refresh(force = false) {
     if (p && p.status !== 'ready' && s.status === 'ready') toast(s.source === 'edit' ? 'Edit rendered' : 'Ready to play offline', { img: thumb(s), sub: s.title });
     if (p && p.status !== 'error' && s.status === 'error') toast('Download failed', { error: true, sub: s.error || s.title });
   }
-  const sig = JSON.stringify([S.songs.map(s => [s.id, s.status, s.title, s.artist, s.liked, s.thumb, s.thumbVer, s.hidden, s.pinned, s.plays]), S.playlists, S.videos.map(v => [v.id, v.status, v.title])]);
+  const sig = JSON.stringify([S.songs.map(s => [s.id, s.status, s.title, s.artist, s.liked, s.thumb, s.thumbVer, s.color, s.hidden, s.pinned, s.plays]), S.playlists, S.videos.map(v => [v.id, v.status, v.title])]);
   if (force || sig !== S.sig) {
     S.sig = sig;
     renderSidebar();
@@ -160,11 +162,24 @@ const darkMQ = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   const t = store.get('theme', 'dark');
   document.documentElement.dataset.theme = t === 'auto' ? (darkMQ.matches ? 'dark' : 'light') : t;
+  document.documentElement.dataset.tone = store.get('tone', 'ember'); toneFromCover();
   window.dispatchEvent(new Event('resize'));      // canvases (waveform, radar) redraw in the new colours
 }
 darkMQ.addEventListener('change', applyTheme);
+/** The "cover" colour: buttons and highlights take the colour of the song that is playing. */
+function toneFromCover() {
+  const st = document.documentElement.style, keys = ['--ac', '--on-ac', '--ac-l', '--ac-d'];
+  if (document.documentElement.dataset.tone !== 'cover') return keys.forEach(k => st.removeProperty(k));
+  const [r, g, b] = (S.byId[Player.current]?.color || S.songs.find(s => s.color)?.color || '226, 53, 43').split(',').map(Number);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510, d = (mx - mn) / 255, sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const h = Math.round((!d ? 0 : mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4) * 60), S1 = Math.round(sat * 100);
+  const light = h > 40 && h < 195 || S1 < 20;                 // yellow to cyan is bright: dark text on it
+  [`hsl(${h} ${S1}% ${light ? 56 : 50}%)`, light ? '#111' : '#fff', `hsl(${h} ${S1}% 32%)`, `hsl(${h} ${S1}% 72%)`].forEach((v, i) => st.setProperty(keys[i], v));
+}
 /** Glass over a dark section switches to its dark version, so what is on it stays readable. */
 function adaptGlass() {
+  if (document.documentElement.dataset.theme === 'dark') { if (adaptGlass.lit) { adaptGlass.lit = false; $$('[data-adapt].on-dark').forEach(g => g.classList.remove('on-dark')); } return; }
+  adaptGlass.lit = true;
   const dark = $$('.tile.on-dark', $('#view')).map(t => t.getBoundingClientRect());
   for (const g of $$('[data-adapt]')) {
     const r = g.getBoundingClientRect(), y = r.top + r.height / 2;
@@ -175,6 +190,18 @@ window.adaptGlass = adaptGlass;
 let adaptQ = 0;
 $('#main').addEventListener('scroll', () => { adaptQ ||= requestAnimationFrame(() => { adaptQ = 0; adaptGlass(); }); }, { passive: true });
 window.addEventListener('resize', adaptGlass);
+/** Watches how smoothly the page scrolls. If this computer can't keep up, the sidebar's glass (the
+    largest piece) is simplified; the player and buttons keep theirs. */
+(() => {
+  let last = 0, until = 0, gaps = [], slow = 0;
+  const frame = t => {
+    if (last && t - last < 250) gaps.push(t - last); last = t;
+    if (t < until) return requestAnimationFrame(frame);
+    last = 0; if (gaps.length > 12) { const m = gaps.sort((a, b) => a - b)[gaps.length >> 1]; slow = m > 21 ? slow + 1 : 0; }
+    gaps = []; if (slow >= 2) document.documentElement.classList.add('lite');
+  };
+  $('#main').addEventListener('scroll', () => { const idle = performance.now() > until; until = performance.now() + 180; if (idle && !document.documentElement.classList.contains('lite')) requestAnimationFrame(frame); }, { passive: true });
+})();
 /** Runs change() and lets the artwork fly from one place to the other (skipped where the browser can't). */
 function morph(from, change, to) {
   if (!from?.isConnected || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return change();
@@ -224,6 +251,7 @@ function render(animate) {
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.route === r.name));
   const act = $('.nav a.active'), ind = $('#navInd');
   ind.style.opacity = act ? 1 : 0; if (act) ind.style.transform = `translateY(${act.offsetTop}px)`;
+  document.body.classList.toggle('bleed', !!view.querySelector(':scope > .tile'));
   adaptGlass();
   $$('.pl-link').forEach(a => a.classList.toggle('active', r.name === 'playlist' && a.dataset.pl === r.arg));
   markPlaying();
@@ -293,7 +321,7 @@ function speedDial() {
   if (picks.length < 3) return '';
   return `<section class="tile"><div class="section-head"><h2>Speed dial</h2><span class="sd-sub">What you play most. Right-click a song to pin it.</span></div>
     <div class="dial stagger">${picks.map(({ s, why }, i) => `
-      <div class="dial-tile" style="--i:${i}" data-id="${s.id}">
+      <div class="dial-tile" style="--i:${i};${tint(s)}" data-id="${s.id}">
         <div class="dial-cover">${artHTML(s)}</div>
         <div class="dial-info"><b>${esc(s.title)}</b><span>${esc(why)}</span></div>
         ${s.pinned ? `<span class="dial-pin" title="Pinned">${icon('pin')}</span>` : ''}
@@ -322,7 +350,7 @@ function viewHome() {
   const top = [...readySongs].filter(s => s.plays).sort((a, b) => b.plays - a.plays).slice(0, 14);
   const len = total >= 3600 ? (total / 3600).toFixed(1) + ' hours' : Math.round(total / 60) + ' minutes';
   return `
-    <section class="tile mist lead-tile"><h1>${greeting()}.</h1>
+    <section class="tile mist lead-tile tint" style="${tint(last[0])}"><h1>${greeting()}.</h1>
       <p>${last.length ? `${readySongs.length} song${readySongs.length === 1 ? '' : 's'}, ${len}, all offline.` : songs.length ? 'Your first songs are downloading.' : 'Everything is hidden from Home.'}${hiddenCount ? ` <a href="#/library">${hiddenCount} hidden</a>` : ''}</p>
       ${last.length ? `<div class="pills" data-id="${last[0].id}"><button class="btn primary lg" data-act="resume">${icon('play')}<span>Continue</span></button><button class="btn ghost lg" data-act="shuffle-all">${icon('shuffle')}<span>Shuffle</span></button></div>
       <div class="shelf stagger">${last.map((s, i) => card(s, i)).join('')}</div>` : ''}</section>
@@ -332,7 +360,7 @@ function viewHome() {
       <div class="row-scroll">${busy.slice(0, 12).map((s, i) => card(s, i)).join('')}</div></section>` : ''}
     <section class="tile mist"><div class="section-head"><h2>Recently added</h2><a href="#/library">Show all</a></div>
       <div class="row-scroll stagger" data-ctx="recent">${recent.map((s, i) => card(s, i)).join('')}</div></section>
-    ${top.length > 2 ? `<section class="tile on-dark"><div class="section-head"><h2>On repeat</h2></div>
+    ${top.length > 2 ? `<section class="tile on-dark tint" style="--canvas:var(--cv);${tint(top[0])}"><div class="section-head"><h2>On repeat</h2></div>
       <div class="row-scroll stagger" data-ctx="top">${top.map((s, i) => card(s, i)).join('')}</div></section>` : ''}
     ${homePls.length ? `<section class="tile"><div class="section-head"><h2>Your playlists</h2>${hiddenPls ? `<a href="#/library">${hiddenPls} hidden</a>` : ''}</div>
       <div class="cards stagger">${homePls.map((p, i) => plCard(p, i)).join('')}</div></section>` : ''}`;
@@ -363,8 +391,8 @@ function plCard(p, i) {
 function coverHTML(ids, cls = '') {
   const arts = ids.map(id => S.byId[id]).filter(s => s && s.thumb);
   const uniq = [...new Map(arts.map(s => [s.parent || s.id, s])).values()];
-  if (uniq.length >= 4) return `<div class="pl-grid ${cls}" style="display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%">${uniq.slice(0, 4).map(s => `<img src="${thumb(s)}" alt="" style="width:100%;height:100%;object-fit:cover" loading="lazy">`).join('')}</div>`;
-  if (uniq.length) return `<img src="${thumb(uniq[0])}" alt="" style="width:100%;height:100%;object-fit:cover" loading="lazy">`;
+  if (uniq.length >= 4) return `<div class="pl-grid ${cls}" style="display:grid;grid-template-columns:1fr 1fr;width:100%;height:100%">${uniq.slice(0, 4).map(s => `<img src="${thumbS(s)}" alt="" style="width:100%;height:100%;object-fit:cover" loading="lazy" decoding="async">`).join('')}</div>`;
+  if (uniq.length) return `<img src="${thumb(uniq[0])}" alt="" style="width:100%;height:100%;object-fit:cover" loading="lazy" decoding="async">`;
   return `<div class="noart">${icon('music')}</div>`;
 }
 function statusText(s) {
@@ -402,7 +430,8 @@ function viewCollection({ kicker, title, songs, cover, sub, emptyText, playlist,
   const coverEl = cover === 'liked' ? `<div class="big-cover liked">${icon('heartFill')}</div>`
     : `<div class="big-cover">${coverHTML(songs.map(s => s.id))}</div>`;
   const playable = songs.some(ready);
-  return `<div class="collection-head">${coverEl}<div class="ch-text">${kicker ? `<div class="ch-kicker">${kicker}</div>` : ''}
+  const hue = songs.find(s => s.color && s.thumb);
+  return `<div class="collection-head" style="${cover === 'liked' ? '' : tint(hue)}">${coverEl}<div class="ch-text">${kicker ? `<div class="ch-kicker">${kicker}</div>` : ''}
       <h1 class="ch-title" ${editable ? `contenteditable="true" spellcheck="false" data-rename-pl="${playlist}"` : ''}>${esc(title)}</h1>
       <div class="ch-meta">${sub || libSub(songs)}</div>
       <div class="ch-actions">
@@ -924,7 +953,8 @@ function updatePlayerMeta(changed) {
   if (changed) {
     pushStatus();
     window.DJ?.onSong(s);
-    if (s.thumb) extractColor(thumb(s)); else setDyn([255, 176, 31], [255, 176, 31]);
+    if (s.thumb) extractColor(thumb(s)); else setDyn([226, 53, 43], [226, 53, 43]);
+    toneFromCover();
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist || '', album: 'MuGo',
         artwork: s.thumb ? [{ src: location.origin + thumb(s), sizes: '512x512', type: 'image/jpeg' }] : [] });
@@ -1013,24 +1043,37 @@ function ensureAudioGraph() {
   } catch (e) { console.warn('visualizer disabled', e); }
 }
 const viz = $('#npViz'); const vctx = viz.getContext('2d');
+/** Now Playing's moving picture of the sound; click it for the next look */
+const LOOKS = ['bars', 'wave', 'mirror', 'dots', 'comets'];
+let look = store.get('vizLook', 'bars'), comets = [], wavePts = null;
+viz.onclick = () => { look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length]; store.set('vizLook', look); };
 function drawViz() {
   const dpr = devicePixelRatio || 1, w = viz.clientWidth, h = viz.clientHeight;
-  if (viz.width !== w * dpr) { viz.width = w * dpr; viz.height = h * dpr; }
+  if (viz.width !== Math.round(w * dpr) || viz.height !== Math.round(h * dpr)) { viz.width = Math.round(w * dpr); viz.height = Math.round(h * dpr); }
   vctx.setTransform(dpr, 0, 0, dpr, 0, 0); vctx.clearRect(0, 0, w, h);
-  const bars = Math.floor(w / 7);
+  const step = look === 'dots' ? 11 : 7, bars = Math.floor(w / step), t = performance.now();
   let bass = 0;
   if (analyser) analyser.getByteFrequencyData(freq);
-  const [r, g, b] = getComputedStyle(document.documentElement).getPropertyValue('--dyn').split(',').map(Number);
-  const grad = vctx.createLinearGradient(0, h, 0, 0);
-  grad.addColorStop(0, `rgba(${r},${g},${b},.6)`); grad.addColorStop(1, `rgb(${r},${g},${b})`);
-  vctx.fillStyle = grad;
-  for (let i = 0; i < bars; i++) {
-    const idx = Math.floor(Math.pow(i / bars, 1.6) * (freq ? freq.length * .85 : 1));
-    let v = freq ? freq[idx] / 255 : 0;
-    if (audio.paused) v = 0.04 + 0.03 * Math.sin(performance.now() / 600 + i / 3);
-    if (i < bars / 8) bass += v;
-    const bh = Math.max(3, v * h);
-    vctx.beginPath(); vctx.roundRect ? vctx.roundRect(i * 7, (h - bh) / 2, 4, bh, 2) : vctx.rect(i * 7, (h - bh) / 2, 4, bh); vctx.fill();
+  const [r, g, b] = getComputedStyle(document.documentElement).getPropertyValue('--dyn').split(',').map(Number), rgb = a => `rgba(${r},${g},${b},${a})`;
+  const lv = i => { const v = freq ? freq[Math.floor(Math.pow(i / bars, 1.6) * freq.length * .85)] / 255 : 0; return audio.paused ? .04 + .03 * Math.sin(t / 600 + i / 3) : v; };
+  const vals = Array.from({ length: bars }, (_, i) => lv(i));
+  for (let i = 0; i < bars / 8; i++) bass += vals[i];
+  vctx.fillStyle = vctx.strokeStyle = rgb(1);
+  const bar = (x, y, bw, bh) => { vctx.beginPath(); vctx.roundRect(x, y, bw, Math.max(bw, bh), bw / 2); vctx.fill(); };
+  if (look === 'bars') vals.forEach((v, i) => bar(i * step, (h - Math.max(3, v * h)) / 2, 4, v * h));
+  else if (look === 'mirror') vals.forEach((v, i) => { const x = i * step / 2; vctx.fillStyle = rgb(.45 + .55 * v); bar(w / 2 + x, h - Math.max(3, v * h), 2.5, v * h); bar(w / 2 - x - 2.5, h - Math.max(3, v * h), 2.5, v * h); });
+  else if (look === 'dots') vals.forEach((v, i) => { const n = Math.floor(h / 9); for (let k = 0; k < n; k++) { vctx.fillStyle = rgb(k / n < v ? 1 - k / n * .35 : .13); vctx.beginPath(); vctx.arc(i * step + 4, h - 4 - k * 9, 2.6, 0, 7); vctx.fill(); } });
+  else if (look === 'wave') {
+    if (analyser && !audio.paused) { wavePts ||= new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(wavePts); }
+    const n = 96; vctx.lineWidth = 3; vctx.lineCap = 'round'; vctx.beginPath();
+    for (let i = 0; i <= n; i++) { const y = wavePts && !audio.paused ? (wavePts[Math.floor(i / n * 200)] - 128) / 128 : .05 * Math.sin(t / 500 + i / 6), e = Math.sin(i / n * Math.PI); vctx.lineTo(i / n * w, h / 2 + Math.tanh(y * 2.2) * e * h * .46); }
+    vctx.stroke();
+  } else {                                                    // comets: each hit throws sparks across
+    const hit = bass / Math.max(1, bars / 8);
+    if (!audio.paused && comets.length < 70) for (let k = 0; k < hit * 2.4; k++) comets.push({ x: 0, y: h * Math.random(), v: 1.6 + 5 * hit * Math.random(), s: 1 + 2.4 * Math.random(), l: 1 });
+    comets = comets.filter(c => (c.x += c.v, c.l -= c.v / w, c.l > 0));
+    for (const c of comets) { vctx.strokeStyle = rgb(Math.min(1, c.l * 1.6)); vctx.lineWidth = c.s; vctx.lineCap = 'round'; vctx.beginPath(); vctx.moveTo(c.x, c.y); vctx.lineTo(c.x - c.v * 9, c.y); vctx.stroke(); }
+    if (audio.paused) { vctx.fillStyle = rgb(.35); for (let i = 0; i < 24; i++) bar(i / 24 * w, h / 2 + 5 * Math.sin(t / 700 + i), 4, 4); }
   }
   bass /= Math.max(1, bars / 8);
   const glow = $('.np-glow'); glow.style.transform = `scale(${1 + bass * .18})`; glow.style.opacity = .35 + bass * .6;
@@ -1142,7 +1185,7 @@ window.MuGoRemote = {
     const s = S.byId[Player.current]; if (!s) return null;
     return { id: s.id, title: s.title, artist: s.artist || '', thumb: s.thumb ? location.origin + thumb(s) : '',
       playing: !audio.paused, t: audio.currentTime || 0, d: audio.duration || s.duration || 0, liked: !!s.liked,
-      dyn: getComputedStyle(document.documentElement).getPropertyValue('--dyn').trim() };
+      ac: ['--ac', '--on-ac'].map(k => getComputedStyle(document.documentElement).getPropertyValue(k).trim()) };
   },
   cmd(c) {
     if (c === 'toggle') Player.toggle();
@@ -1189,6 +1232,7 @@ async function openSettings(scrollTo) {
     <div class="set-body">
     <h4 class="set-h">Look</h4><div class="set-group">
     ${row('Appearance', 'Auto follows Windows', `<div class="seg-toggle" data-pref="theme">${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']].map(([v, l]) => `<button data-v="${v}" class="${store.get('theme', 'dark') === v ? 'on' : ''}">${l}</button>`).join('')}</div>`)}
+    ${row('Colour', 'The last one follows the cover of the song that is playing', `<div class="tones" data-pref="tone">${[['ember', 'Black and red', '#e2352b', '#150c0b'], ['mango', 'Mango', '#ffb01f', '#16241c'], ['lagoon', 'Lagoon', '#17b5a4', '#0d1d20'], ['cobalt', 'Cobalt', '#2f6fed', '#0f1830'], ['orchid', 'Orchid', '#c13fc4', '#231028'], ['cover', 'From the cover', '', '']].map(([v, l, a, b]) => `<button class="tone ${store.get('tone', 'ember') === v ? 'on' : ''}" data-v="${v}" title="${l}" aria-label="${l}" style="--a:${a};--b:${b}"></button>`).join('')}</div>`)}
     ${row('Glass', 'Panels bend and tint what is behind them. Turn it off on a slow computer', toggle('glass', store.get('glass', true)))}
     </div><h4 class="set-h">Playback</h4><div class="set-group">
     ${row('Keep playing after closing', 'Closing the window keeps the music going in the tray. Off = closing quits MuGo completely', toggle('trayOnClose', store.get('trayOnClose', false)))}
@@ -1223,7 +1267,7 @@ async function openSettings(scrollTo) {
     const b = e.target.closest('[data-set], [data-x], [data-seg] button, [data-pref] button');
     if (e.target === modalEl || b?.hasAttribute('data-x')) { modalEl.hidden = true; return; }
     if (!b) return;
-    if (b.parentElement?.dataset.pref) { store.set('theme', b.dataset.v); applyTheme(); b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
+    if (b.parentElement?.dataset.pref) { store.set(b.parentElement.dataset.pref, b.dataset.v); applyTheme(); b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
     if (b.parentElement?.dataset.seg) { const k = b.parentElement.dataset.seg; shakeCfg[k] = b.dataset.v; saveCfg(); b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); return; }
     const k = b.dataset.set, flip = (key, def) => { const v = !store.get(key, def); store.set(key, v); b.classList.toggle('on', v); return v; };
     if (k === 'trayOnClose') { const v = flip('trayOnClose', false); pushStatus(); toast(v ? 'Closing keeps the music playing' : 'Closing quits MuGo', { sub: v ? 'Quit from the tray icon (near the clock)' : '' }); }

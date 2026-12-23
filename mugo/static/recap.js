@@ -24,7 +24,7 @@ const Recap = (() => {
     if (!d || d.minutes < 1 || !el.isConnected) return;
     const top = d.topSongs[0], s = top && S.byId[top.id];
     const yearly = /^\d{4}$/.test(p);
-    el.className = 'tile on-dark'; el.hidden = false;
+    el.className = 'tile loud'; el.hidden = false;
     el.innerHTML = `<div class="wide" data-recap="${p}"><div class="txt">
         <h2>${yearly ? `Your ${p} in music.` : `Your ${MONTHS[+p.slice(5) - 1]} in music.`}</h2>
         <p>${d.minutes.toLocaleString()} minutes, ${d.songs} songs${top ? `, and ${esc(top.title)} at number one` : ''}.</p>
@@ -64,7 +64,7 @@ const Recap = (() => {
     if (h < 17) return ['Daytime groover', 'Music keeps your day moving.'];
     return ['Evening vibes', 'Your music comes alive after work.'];
   };
-  const cover = id => { const s = S.byId[id]; return s && s.thumb ? `<img src="${thumb(s)}" alt="">` : `<div class="noart">${icon('music')}</div>`; };
+  const cover = id => { const s = S.byId[id]; return s && s.thumb ? `<img src="${thumb(s)}" alt="" decoding="async">` : `<div class="noart">${icon('music')}</div>`; };
   const fmtDay = iso => new Date(iso + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
   function slides(p, d) {
     const yearly = /^\d{4}$/.test(p), top = d.topSongs[0], [pName, pText] = persona(d.hours), maxH = Math.max(1, ...d.hours);
@@ -150,7 +150,7 @@ const Recap = (() => {
   async function saveImage(p, d) {
     const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
     const x = cv.getContext('2d');
-    x.fillStyle = '#17251d'; x.fillRect(0, 0, 1080, 1920);
+    const css = getComputedStyle(document.documentElement); x.fillStyle = css.getPropertyValue('--lf').trim() || '#251211'; x.fillRect(0, 0, 1080, 1920);
     const top = d.topSongs[0], s = top && S.byId[top.id];
     if (s && s.thumb) { const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = thumb(s); });
       if (img) { const side = Math.min(img.naturalWidth, img.naturalHeight); x.save(); x.beginPath(); x.roundRect(240, 330, 600, 600, 16); x.clip();
