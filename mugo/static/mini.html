@@ -8,6 +8,7 @@
 </head>
 <body class="native">
 <script src="/static/icons.js"></script>
+<script src="/static/glass.js"></script>
 <script src="/static/mini.js"></script>
 <script>
   // native mini window: talk to the main MuGo window through pywebview's bridge
@@ -19,6 +20,7 @@
       close: () => api.mini_close(),
       open: () => api.open_main(),
     });
+    Glass.start();
   }
   if (window.pywebview && window.pywebview.api) start(); else window.addEventListener('pywebviewready', start);
 </script>

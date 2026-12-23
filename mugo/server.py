@@ -638,9 +638,10 @@ def build_filter(segments: list[dict], opts: dict) -> tuple[str, float]:
     if abs(semis) > 0.01:  # extra pitch shift (deeper / higher) without changing the tempo
         ratio = 2 ** (semis / 12)
         if ff_has("rubberband"):
-            # formants shift with the pitch, so voices really sound deeper, not just "transposed"
+            # the voice character (formants) moves with the pitch, unless "keep the voice natural" is on
+            formant = "preserved" if opts.get("natural") else "shifted"
             tone.append(f"rubberband=pitch={ratio:.6f}:tempo=1:transients=mixed:phase=laminar"
-                        ":formant=shifted:pitchq=quality:channels=together")
+                        f":formant={formant}:pitchq=quality:channels=together")
         else:
             tone += [f"asetrate={44100 * ratio:.3f}", f"aresample=44100{rs}", *atempo_chain(1 / ratio)]
     if opts.get("warm"):  # darker, heavier tone: low-shelf boost + softened highs
@@ -1737,6 +1738,7 @@ def edit_opts(body: dict) -> dict:
         "fadeOut": float(body.get("fadeOut", 0) or 0),
         "reverb": body.get("reverb") if body.get("reverb") in REVERBS else None,
         "semitones": float(body.get("semitones", 0) or 0),
+        "natural": bool(body.get("natural")),
         "reverbAmount": float(body.get("reverbAmount", 0.7) or 0),
         "eightD": body.get("eightD") if body.get("eightD") in ("off", "all", "parts") else "off",
         "eightDPeriod": float(body.get("eightDPeriod", 8) or 8),
@@ -1965,7 +1967,7 @@ def phone_app():
 
 @app.get("/m/<path:p>")
 def phone_app_files(p):
-    if p in ("glass.js", "effects.js", "spatial.js") or p.startswith("fonts/"):      # shared with the desktop page
+    if p in ("glass.js", "effects.js", "spatial.js", "stretch.js") or p.startswith("fonts/"):      # shared with the desktop page
         return send_from_directory(STATIC_DIR, p)
     return send_from_directory(STATIC_DIR / "m", p)
 

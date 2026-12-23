@@ -31,7 +31,11 @@ const Studio = (() => {
         this.delay = c.createDelay(1); this.hp = c.createBiquadFilter(); this.hp.type = 'highpass'; this.hp.frequency.value = 180;
         this.conv = c.createConvolver(); this.conv.normalize = false; this.wet = c.createGain(); this.wet.gain.value = 0;
         this.segGain = c.createGain();                         // mutes "muted" parts while previewing
-        src.connect(this.segGain).connect(this.low).connect(this.mid).connect(this.high);
+        // the song goes through `body`; pitch is changed between `body` and the tone controls, and only
+        // while it is set, so an unchanged song is untouched
+        this.body = c.createGain(); this.plain = c.createGain(); this.tuned = c.createGain(); this.tuned.gain.value = 0;
+        src.connect(this.segGain).connect(this.body); this.body.connect(this.plain).connect(this.low); this.tuned.connect(this.low);
+        this.low.connect(this.mid).connect(this.high); this.stretch = null; this.rev = null;
         // effects rack: [pre] runs before 3D/8D + reverb, [post] (punch, auto level, volume) after
         this.chain = Effects.build(c); this.chain.update(st.fx);
         this.high.connect(this.chain.pre.input);
@@ -60,7 +64,7 @@ const Studio = (() => {
         this.rebuildSpatial();
         this.post.connect(this.dry).connect(this.chain.post.input);
         this.delay.connect(this.hp).connect(this.conv).connect(this.wet).connect(this.chain.post.input);   // fed by route()
-        this.chain.post.output.connect(c.destination);
+        this.fade = c.createGain(); this.chain.post.output.connect(this.fade).connect(c.destination);
         // auto level: like the saved file, effects change the sound but not the overall volume
         this.levelMatch = Spatial.makeMatcher(c, src, null, this.chain.level);
         this.en = 0; this.links = {};
@@ -102,9 +106,46 @@ const Studio = (() => {
       }
       return (this.irCache[name] = buf);
     },
+    /** Pitch, live: the song runs through a real-time pitch engine (stretch.js) while it is changed. */
+    async tune() {
+      const c = this.ctx; if (!c || !st) return;
+      const on = Math.abs(st.semitones) > .01, t = c.currentTime;
+      if (on && !this.stretch) this.stretch = SignalsmithStretch(c, { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2] }).then(n => { n.connect(this.tuned); return n; });
+      if (!this.stretch) return;
+      let n; try { n = await this.stretch; } catch (e) { console.warn('live pitch unavailable', e); this.stretch = null; return; }
+      if (this.ctx !== c || !st || on !== Math.abs(st.semitones) > .01) return;      // changed meanwhile
+      if (on && !this.tuneOn) { this.body.connect(n); this.tuneOn = true; }
+      if (on) n.schedule({ active: true, semitones: st.semitones, tonalityHz: 8000, formantCompensation: !!st.natural, formantSemitones: 0 });
+      this.plain.gain.setTargetAtTime(on ? 0 : 1, t + (on ? .1 : 0), .02); this.tuned.gain.setTargetAtTime(on ? 1 : 0, t + (on ? .1 : 0), .02);
+      if (!on && this.tuneOn) { this.tuneOn = false; setTimeout(() => { if (!this.tuneOn) { try { this.body.disconnect(n); } catch {} n.schedule({ active: false }); } }, 300); }
+    },
+    /** Reversed parts, live: a backwards copy of the part plays while the song itself runs on silently. */
+    async reversed(seg) {
+      seg.revKey = `${st.id}|${seg.start}|${seg.end}`;
+      if (this.revBuf?.key === seg.revKey || this.revBusy === seg.revKey) return;
+      const key = this.revBusy = seg.revKey, id = st.id, a = seg.start, b = seg.end;
+      try {
+        if (this.full?.id !== id) this.full = { id, buf: await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await (await fetch(`/media/audio/${id}`)).arrayBuffer()) };
+        const src = this.full.buf, i0 = Math.floor(a * 44100), n = Math.max(1, Math.min(src.length, Math.floor(b * 44100)) - i0), out = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: 44100 });
+        for (let ch = 0; ch < 2; ch++) { const d = src.getChannelData(Math.min(ch, src.numberOfChannels - 1)), o = out.getChannelData(ch); for (let i = 0; i < n; i++) o[i] = d[i0 + n - 1 - i]; }
+        this.revBuf = { key, buf: out };
+      } catch (e) { console.warn('reverse preview unavailable', e); } finally { if (this.revBusy === key) this.revBusy = ''; }
+    },
+    revStop() { if (this.rev) { try { this.rev.src.stop(); } catch {} this.rev = null; } },
+    revFrame(seg, t) {
+      const want = seg && seg.rev && !seg.mute && !pa.paused;
+      if (want && (!this.revBuf || this.revBuf.key !== `${st.id}|${seg.start}|${seg.end}`)) this.reversed(seg);
+      const ready = want && this.revBuf?.key === `${st.id}|${seg.start}|${seg.end}`;
+      if (this.rev && (!ready || this.rev.seg !== seg || this.rev.speed !== seg.speed || Math.abs(this.rev.pos(this.ctx.currentTime) - t) > .25)) this.revStop();
+      if (ready && !this.rev) {
+        const src = this.ctx.createBufferSource(), at = this.ctx.currentTime; src.buffer = this.revBuf.buf; src.playbackRate.value = seg.speed; src.connect(this.body);
+        const off = Math.max(0, t - seg.start); src.start(at, Math.min(off, src.buffer.duration - .01)); this.rev = { src, seg, speed: seg.speed, pos: now => t + (now - at) * seg.speed };
+      }
+      return ready;
+    },
     update() {
       if (!this.ctx || !st) return;
-      this.route();
+      this.route(); this.tune();
       const warm = st.warm, t = this.ctx.currentTime;
       this.low.gain.setTargetAtTime(warm ? 5 : 0, t, .05);
       this.mid.gain.setTargetAtTime(warm ? 1.5 : 0, t, .05);
@@ -129,7 +170,10 @@ const Studio = (() => {
       if (!this.ctx || !st || !this.ear) return;
       const now = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, now, .015);
       const seg = segAt(t);
-      set(this.segGain.gain, seg && seg.mute ? 0 : 1);
+      const backwards = this.revFrame(seg, t);
+      set(this.segGain.gain, seg && (seg.mute || backwards) ? 0 : 1);
+      const o = outTime(t), left = kept().reduce((s, k) => s + (k.end - k.start) / k.speed * (k.rep || 1), 0) - o;
+      set(this.fade.gain, Math.max(0, Math.min(1, st.fadeIn ? o / st.fadeIn : 1, st.fadeOut ? left / st.fadeOut : 1)));
       if (seg && !seg.mute) this.levelMatch();
       const target = st.eightD === 'all' ? 1 : st.eightD === 'parts' && seg && seg.d8 ? 1 : 0;
       this.en += (target - this.en) * .06;                    // smooth ~0.5 s crossfade, like the render
@@ -288,8 +332,7 @@ const Studio = (() => {
       <div class="panel">
         <div class="st-tools" style="margin:0 0 12px">
           <button class="play-btn" data-s="preview" title="Quick preview (Space)">${icon('play')}</button>
-          <div><div style="font-weight:600;font-size:17px;line-height:1.2;font-variant-numeric:tabular-nums" data-s="clock">0:00.0</div><div class="sel-label" data-s="clockLbl">quick preview · playhead</div></div>
-          <button class="btn" data-s="hifi" title="Render the edit with the real studio engine and play it">${icon('sparkles')}<span>Hi-Fi preview</span></button>
+          <div><div style="font-weight:600;font-size:17px;line-height:1.2;font-variant-numeric:tabular-nums" data-s="clock">0:00.0</div><div class="sel-label" data-s="clockLbl">live preview</div></div>
           <div style="flex:1"></div>
           <button class="icon-btn" data-s="undo" title="Undo (Ctrl+Z)">${icon('undo')}</button>
           <button class="icon-btn" data-s="redo" title="Redo (Ctrl+Shift+Z)">${icon('redo')}</button>
@@ -301,6 +344,16 @@ const Studio = (() => {
           <div class="wave-ruler" data-s="ruler"></div>
           <div class="wave-inner" data-s="inner"><canvas data-s="canvas"></canvas>
             <div class="wave-loading" data-s="loading"><div style="text-align:center"><div class="mini-bar indet" style="width:160px;margin:0 auto 12px"><div></div></div>Reading waveform…</div></div></div>
+        </div>
+        <div class="tune" data-s="tune">
+          <b>Pitch</b>
+          <button class="icon-btn lg" data-s="semiDown" title="Lower by half a semitone" aria-label="Lower">${icon('minus')}</button>
+          <input type="range" min="-12" max="12" step="0.5" value="0" data-s="semis" aria-label="Pitch in semitones">
+          <button class="icon-btn lg" data-s="semiUp" title="Higher by half a semitone" aria-label="Higher">${icon('plus')}</button>
+          <b class="tune-v" data-s="semisVal"></b>
+          <button class="chip" data-s="natural" title="On: only the notes move, the singer still sounds like the same person. Off: voices get deeper or smaller too">Keep the voice natural</button>
+          <button class="chip" data-s="semiReset">Reset</button>
+          <span class="sel-label">Changes how high the song sounds, not how fast it is. You hear it live</span>
         </div>
         <div class="legend">
           <span><i style="background:rgba(${COLORS.cut},.8)"></i>Cut out</span>
@@ -367,10 +420,8 @@ const Studio = (() => {
         <div class="panel">
           <h4>Export</h4>
           <div class="opt-row"><div><b>New length</b><small>after cuts and speed changes</small></div><div class="result-len" data-s="len">—</div></div>
-          <div class="opt-row"><div><b>When slowing down</b><small><b>Deeper</b>: like slowing a record, so the pitch and tone drop with the speed (the classic “slowed” sound) · <b>Keep pitch</b>: only the tempo changes (studio time-stretch)</small></div>
+          <div class="opt-row"><div><b>When you change the speed</b><small><b>Deeper</b>: like slowing a record, so the pitch and tone drop with the speed (the classic “slowed” sound) · <b>Keep pitch</b>: only the tempo changes (studio time-stretch)</small></div>
             <div class="seg-toggle" data-s="pitch"><button data-v="vinyl">Deeper</button><button data-v="keep">Keep pitch</button></div></div>
-          <div class="opt-row"><div><b>Extra depth</b><small>Shift the whole song's pitch down (or up) without changing speed. Hear it with Hi-Fi preview</small></div>
-            <div style="display:flex;align-items:center;gap:10px"><input type="range" min="-12" max="6" step="0.5" value="0" data-s="semis" style="width:130px;accent-color:var(--accent)"><b data-s="semisVal" style="width:92px;text-align:right;font-variant-numeric:tabular-nums">0 semitones</b></div></div>
           <div class="opt-row"><div><b>Warm, heavy tone</b><small>Boosts the bass and softens the highs for a darker sound</small></div>
             <div class="seg-toggle" data-s="warm"><button data-v="0" class="on">Off</button><button data-v="1">On</button></div></div>
           <div class="opt-row" data-s="reverbRow"><div><b>Reverb</b><small data-s="reverbNote">Convolution reverb, the “slowed + reverb” sound. You hear it in the preview too</small></div>
@@ -382,7 +433,8 @@ const Studio = (() => {
             <input class="num-input" type="number" min="0" max="20" step="0.5" value="0" data-s="fadeOut" title="Fade out"></div></div>
           <label class="field" style="display:block;margin:14px 0 0"><span class="sel-label">Save as</span>
             <input class="input" data-s="title" style="margin-top:6px"></label>
-          <div style="display:flex;gap:10px;margin-top:16px">
+          <button class="btn ghost" style="width:100%;margin-top:16px" data-s="hifi" title="Makes the file now, exactly as it will be saved, and plays it">${icon('sparkles')}<span>Hear the finished file</span></button>
+          <div style="display:flex;gap:10px;margin-top:8px">
             <button class="btn ghost" data-s="resetAll">${icon('refresh')}<span>Start over</span></button>
             <button class="btn primary lg" style="flex:1" data-s="save">${icon('sparkles')}<span>Save as new song</span></button>
           </div>
@@ -460,7 +512,7 @@ const Studio = (() => {
       const inSel = st.segs.filter(s => s.end > sel.a + EPS && s.start < sel.b - EPS), on = !inSel.every(s => s[name]);
       apply(sel.a, sel.b, s => s[name] = on);
       toast(name === 'rev' ? (on ? 'Part reversed ⟲' : 'Part plays forward again') : (on ? 'Part muted' : 'Part unmuted'),
-            { sub: name === 'rev' && on ? 'The quick preview plays it forward. Use Hi-Fi preview to hear it reversed' : '' });
+            { sub: '' });
     }
     else if (name.startsWith('rep') && sel) {
       const n = +name.slice(3); apply(sel.a, sel.b, s => s.rep = n);
@@ -613,7 +665,7 @@ const Studio = (() => {
   /** options for the server render; in 16D mode the server skips 8D + reverb and the browser adds the 3D stage */
   function renderOpts() {
     const on = spatialOn();
-    return { source: st.id, pitch: st.pitch, semitones: st.semitones, warm: st.warm,
+    return { source: st.id, pitch: st.pitch, semitones: st.semitones, natural: !!st.natural, warm: st.warm,
       reverb: on ? '' : st.reverb, reverbAmount: st.reverbAmount,
       eightD: on ? 'off' : st.eightD, eightDPeriod: st.eightDPeriod, fadeIn: st.fadeIn, fadeOut: st.fadeOut,
       // in 16D mode loudness + volume are applied once, after the 3D stage (on upload)
@@ -638,8 +690,8 @@ const Studio = (() => {
     hq.pause(); cancelAnimationFrame(hqRaf);
     if (hqBuf) { try { hqBuf.src.stop(); hqBuf.ctx.close(); } catch {} hqBuf = null; }
     const b = root?.querySelector('[data-s="hifi"]');
-    if (b) { b.disabled = false; b.innerHTML = `${icon('sparkles')}<span>Hi-Fi preview</span>`; }
-    const l = root?.querySelector('[data-s="clockLbl"]'); if (l) l.textContent = 'quick preview · playhead';
+    if (b) { b.disabled = false; b.innerHTML = `${icon('sparkles')}<span>Hear the finished file</span>`; }
+    const l = root?.querySelector('[data-s="clockLbl"]'); if (l) l.textContent = 'live preview';
     if (st?.peaks && root?.contains(root.querySelector('[data-s="clock"]'))) draw();
   }
   async function hifi() {
@@ -663,8 +715,8 @@ const Studio = (() => {
         if (!q('hifi')) return;
         hq.src = r.url; await hq.play(); dur = r.duration;
       }
-      b.disabled = false; b.innerHTML = `${icon('stop')}<span>Stop Hi-Fi</span>`;
-      q('clockLbl').textContent = 'Hi-Fi preview · final render';
+      b.disabled = false; b.innerHTML = `${icon('stop')}<span>Stop</span>`;
+      q('clockLbl').textContent = 'the finished file';
       const tick = () => {
         if (!hqPlaying() || !q('clock')) return hqStop();
         q('clock').textContent = `${fmt(Math.max(0, hqTime()))} / ${fmt(hq.duration || dur)}`;
@@ -692,7 +744,7 @@ const Studio = (() => {
     setPlayIcon(true);
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
-  function stop() { pa.pause(); cancelAnimationFrame(raf); setPlayIcon(false); }
+  function stop() { fx.revStop?.(); pa.pause(); cancelAnimationFrame(raf); setPlayIcon(false); }
   function setPlayIcon(on) { const b = root?.querySelector('[data-s="preview"]'); if (b) b.innerHTML = icon(on ? 'pause' : 'play'); }
   function loop() {
     if (!st || pa.paused || !q('wrap')) { setPlayIcon(false); return; }
@@ -772,7 +824,7 @@ const Studio = (() => {
         <div data-fxsec="dyn">
           ${sl('punch', 'Punch', 'Compressor: louder, tighter and more in-your-face', 0, 100, 1, 'natural', 'punchy')}
           ${sl('gain', 'Volume', 'Turn the whole song up or down (dB)', -12, 12, 0.5, 'quieter', 'louder')}
-          <div class="opt-row"><div><b>Loudness</b><small>Match the original song, or master it to a standard level (applied when saving / in Hi-Fi preview)</small></div>
+          <div class="opt-row"><div><b>Loudness</b><small>Match the original song, or master it to a standard level (applied when saving)</small></div>
             <div class="seg-toggle" data-s="loud"><button data-v="off">Match original</button><button data-v="streaming">Streaming −14</button><button data-v="loud">Loud −9</button><button data-v="max">Max −7</button></div></div>
         </div>
       </div>`;
@@ -981,10 +1033,16 @@ const Studio = (() => {
       pa.preservesPitch = pa.mozPreservesPitch = pa.webkitPreservesPitch = st.pitch === 'keep';
     });
     q('pitch').querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === st.pitch));
-    q('semis').addEventListener('input', e => {
-      st.semitones = +e.target.value;
-      q('semisVal').textContent = st.semitones === 0 ? '0 semitones' : `${st.semitones > 0 ? '+' : ''}${st.semitones} semitone${Math.abs(st.semitones) === 1 ? '' : 's'}`;
-    });
+    const setPitch = v => {
+      st.semitones = Math.max(-12, Math.min(12, Math.round(v * 2) / 2)); const s = st.semitones, n = Math.abs(s);
+      q('semis').value = s; q('semisVal').textContent = s ? `${s > 0 ? '+' : '−'}${n} ${n === 1 ? 'semitone' : 'semitones'}` : 'original';
+      q('natural').classList.toggle('on', !!st.natural); q('semiReset').style.visibility = s ? '' : 'hidden';
+      fx.tune();
+    };
+    q('semis').addEventListener('input', e => setPitch(+e.target.value)); q('semis').addEventListener('dblclick', () => setPitch(0));
+    q('semiDown').onclick = () => setPitch(st.semitones - .5); q('semiUp').onclick = () => setPitch(st.semitones + .5); q('semiReset').onclick = () => setPitch(0);
+    q('natural').onclick = () => { st.natural = !st.natural; setPitch(st.semitones); };
+    setPitch(st.semitones);
     q('warm').addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       st.warm = b.dataset.v === '1'; q('warm').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));

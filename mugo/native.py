@@ -59,6 +59,14 @@ class Win32:
         self.u.EnumWindows(proto(cb), 0)
         return found[0] if found else None
 
+    def round_corners(self, hwnd) -> None:
+        """Windows 11 rounds the corners of the frameless mini player (older Windows ignores this)."""
+        try:
+            value = self.c.c_int(2)             # DWMWCP_ROUND for DWMWA_WINDOW_CORNER_PREFERENCE (33)
+            self.c.windll.dwmapi.DwmSetWindowAttribute(self.w.HWND(hwnd), 33, self.c.byref(value), 4)
+        except Exception:
+            pass
+
     def foreground(self):
         return self.u.GetForegroundWindow()
 
@@ -222,6 +230,8 @@ class NativeApp:
                     self._hmain = w.find(MAIN_TITLE)
                 if not self._hmini:
                     self._hmini = w.find(MINI_TITLE)
+                    if self._hmini:
+                        w.round_corners(self._hmini)
                 if not (self._hmain and self._hmini):
                     continue
                 fg = w.foreground()

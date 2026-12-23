@@ -1,31 +1,39 @@
-/* MuGo mini player: a slab of glass over the artwork */
-:root { color-scheme: dark; --ac: #e2352b; --on-ac: #fff; font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
+/* MuGo mini player: the cover fills the window, a slab of real glass lies on it (glass.js bends the cover at its edges) */
 @font-face { font-family: "Inter MuGo"; font-weight: 100 900; src: url(fonts/inter-latin-opsz-normal.woff2) format("woff2"); }
+:root { color-scheme: dark; --ac: #e2352b; --on-ac: #fff; --ease: cubic-bezier(.32,.72,0,1); font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #120d0c; color: #f7f4f3; overflow: hidden; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; background: #120d0c; color: #fff; overflow: hidden; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .ic { width: 18px; height: 18px; display: block; }
-.mini { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 10px 0 12px; overflow: hidden; }
-.mini-bg { position: absolute; inset: -20px; pointer-events: none; }
-.mini-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(26px) saturate(140%) brightness(.42); } .mini-bg img:not([src]) { display: none; }
+.mini { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 14px 0 15px; overflow: hidden; }
+.mini-bg { position: absolute; inset: 0; pointer-events: none; background: var(--ac); }
+.mini-bg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; filter: saturate(1.25); transition: object-position .6s linear; }
+.mini-bg img:not([src]) { display: none; }
+.mini-slab { position: absolute !important; z-index: 0 !important; inset: 7px; border-radius: 18px; pointer-events: none; }
+.mini-slab[data-glass] { background: rgba(14, 10, 10, .42); box-shadow: 0 0 0 .5px rgba(255,255,255,.16), 0 6px 18px rgba(0,0,0,.35); backdrop-filter: blur(14px) saturate(150%); }
 .mini > *:not(.mini-bg) { position: relative; z-index: 1; }
-.mini-art { width: 64px; height: 64px; border-radius: 8px; overflow: hidden; flex: none; background: rgba(255,234,230,.1); box-shadow: 3px 5px 30px rgba(0,0,0,.22); transition: transform .3s cubic-bezier(.32,.72,0,1); }
-.mini-art:active, .mini-ctrl button:active { transform: scale(.95); }
+.mini-art { width: 62px; height: 62px; border-radius: 11px; overflow: hidden; flex: none; background: rgba(255,255,255,.12); box-shadow: 0 4px 16px rgba(0,0,0,.4); transition: transform .3s var(--ease); }
+.mini-art:active, .mini-ctrl button:active, .mini-side button:active { transform: scale(.93); }
 .mini-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mini-art .ph { display: none; width: 100%; height: 100%; place-items: center; color: rgba(255,234,230,.45); }
+.mini-art .ph { display: none; width: 100%; height: 100%; place-items: center; color: rgba(255,255,255,.6); }
 .mini-art.noimg img { display: none; } .mini-art.noimg .ph { display: grid; }
-.mini-meta { flex: 1; min-width: 0; }
-.mini-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-artist { color: rgba(255,255,255,.74); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-progress { height: 14px; margin-top: 3px; cursor: pointer; display: flex; align-items: center; background: linear-gradient(rgba(255,255,255,.24), rgba(255,255,255,.24)) center / 100% 4px no-repeat; }
-.mini-fill { height: 4px; width: 0; border-radius: 4px; background: #fff; transition: width .5s linear; }
-.mini-times { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
-.mini-ctrl { display: flex; align-items: center; gap: 2px; }
-.mini-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .2s, transform .3s cubic-bezier(.32,.72,0,1); }
-.mini-ctrl button:hover, .mini-side button:hover { background: rgba(255,255,255,.14); }
-.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: var(--ac); color: var(--on-ac); }
-.mini-side { display: flex; flex-direction: column; }
-.mini-side button { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.7); }
-.mini-side .ic { width: 14px; height: 14px; }
-.mini-like.on { color: var(--ac); filter: brightness(1.35); }
-.mini.empty .mini-ctrl, .mini.empty .mini-progress, .mini.empty .mini-times, .mini.empty .mini-like { opacity: .4; pointer-events: none; }
+.mini-meta { flex: 1; min-width: 0; text-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.mini-title { font-weight: 600; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-artist { color: rgba(255,255,255,.84); font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-progress { position: relative; height: 14px; margin-top: 3px; cursor: pointer; display: flex; align-items: center; }
+.mini-progress::before { content: ""; position: absolute; inset: 5px 0; border-radius: 4px; background: rgba(255,255,255,.3); }
+.mini-fill { position: relative; height: 4px; width: 0; border-radius: 4px; background: #fff; transition: width .5s linear; }
+.mini-times { display: none; }
+.mini-ctrl { display: flex; align-items: center; gap: 1px; }
+.mini-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .2s, transform .3s var(--ease); }
+.mini-ctrl button:hover, .mini-side button:hover { background: rgba(255,255,255,.18); }
+.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: rgba(255,255,255,.94); color: #140b0b; }
+/* the small buttons wait at the edge until you come near; the others make room for them */
+.mini-ctrl { transition: transform .35s var(--ease); }
+.mini:hover .mini-ctrl { transform: translateX(-24px); }
+.mini-side { position: absolute !important; top: 12px; bottom: 12px; right: 13px; display: flex; flex-direction: column; justify-content: center; opacity: 0; transform: translateX(8px); transition: opacity .2s, transform .35s var(--ease); pointer-events: none; }
+.mini:hover .mini-side, .mini-side:focus-within { opacity: 1; transform: none; pointer-events: auto; }
+.mini-side button { width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center; } .mini-side .ic { width: 13px; height: 13px; }
+.mini-like.on { color: var(--ac); filter: brightness(1.45); }
+.mini.empty .mini-ctrl, .mini.empty .mini-progress, .mini.empty .mini-like { opacity: .45; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

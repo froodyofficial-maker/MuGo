@@ -50,6 +50,11 @@ await run(() => document.querySelector('[data-e=save]').click()); await sleep(70
 ok('edit is saved', await until(() => !Editor.isOpen && S.songs.some(s => s.id.startsWith('phone-')), 90));
 const e = await run(async () => { const s = S.songs.find(s => s.id.startsWith('phone-')); if (!s) return {}; const b = await DB.get('files', 'a:' + s.id), a = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await b.arrayBuffer()); let p = 0; for (const v of a.getChannelData(0)) p = Math.max(p, Math.abs(v)); return { title: s.title, bytes: b.size, type: b.type, said: s.duration, real: a.duration, peak: p }; });
 console.log('     saved:', JSON.stringify(e)); ok('saved file is a real .m4a of the right length', e.type === 'audio/mp4' && Math.abs(e.real - 8) < .3 && e.peak > .1 && e.bytes < 500000);
+const pt = await run(async () => {
+  const n = 44100 * 4, b = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: 44100 }); for (let c = 0; c < 2; c++) { const x = b.getChannelData(c); for (let i = 0; i < n; i++) x[i] = .3 * Math.sin(2 * Math.PI * 440 * i / 44100); }
+  const o = await Editor._make(b, { speed: 1, pitch: 5, natural: false, keep: false, reverb: '', amount: 0, bass: 0, warm: false, spin: false, fadeIn: 0, fadeOut: 0, fx: Effects.fresh() }), d = o.getChannelData(0); let z = 0; for (let i = 44101; i < 132300; i++) if (d[i - 1] < 0 && d[i] >= 0) z++;
+  return { hz: z / 2, seconds: o.duration };
+}); ok('pitch moves, length stays', Math.abs(pt.hz - 587.3) < 7 && Math.abs(pt.seconds - 4) < .05, JSON.stringify(pt));
 await run(() => { const s = S.songs.find(s => s.id.startsWith('phone-')); if (s) playList([s.id]); }); ok('and it plays', await until(() => !audio.paused && audio.currentTime > .5, 10)); shot('5-songs');
 adb('shell input keyevent 4'); await sleep(1200); ok('back at the start screen keeps the app alive', adb('shell pidof app.mugo.music').trim().length > 0);
 ws.close(); console.log(failed ? `${failed} failed` : 'all good'); process.exit(failed ? 1 : 0);

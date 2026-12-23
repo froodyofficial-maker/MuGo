@@ -24,6 +24,7 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
 - **▶ YouTube inside MuGo:** search YouTube, watch a video, then press **Add song** to keep the audio in your library, or **Video** to save the whole thing as an MP4 (480p up to 4K). Saved videos are on the Downloads page and play offline. The start page suggests songs from the artist you play most, which means that artist's name is searched on YouTube when you open it.
 - **🎨 Black and red, and lots of colour:** sections, playlists and Speed dial take their colour from the covers in them. ⚙ Settings → Look has more colours: Mango, Lagoon, Cobalt, Orchid, or one that follows the song that's playing. Light and dark.
 - **🎛 22 sounds and 6 new effects:** muffle, air, robot, stutter, spread and side to side, with new presets like Underwater, Party next door, Phonk, Stadium and 8-bit. On the phone, too.
+- **🎚 Live pitch:** change how high a song sounds without changing how fast it is, and hear it while you drag. In the Studio and on the phone.
 - **✨ Now Playing looks:** click the moving picture of the sound for the next one: bars, wave, mirror, dots or comets.
 - **🪟 Real glass:** the sidebar, player, menus and buttons refract what is behind them, using a lens map calculated from the shape of each panel. You can turn it off in ⚙ Settings → Look.
 - **🎤 DJ hall show:** every 16D song plays with a night-time festival: a DJ at the decks, your cover on the LED wall, a crowd that jumps on the beat, and a real light show (moving heads, haze, lasers, blinders) whose patterns and colours change with the music. Turn it off in ⚙ Settings → Extras.
@@ -54,7 +55,7 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
   - Drag on the waveform to select a part, then **Cut out**, **Keep only this** (trim) or **change its speed**. Use the slider (0.5×–1.5×), or type any speed from 0.25× to 3× (`0.83`, `83%` or `1.07x`; Enter applies, ↑/↓ nudge by 0.01).
   - **Deeper** (default) works like slowing a record: pitch and tone drop with the speed, through a high-precision soxr resampler. That's the classic "slowed" sound.
   - **Keep pitch** changes only the tempo, using the studio-grade [Rubber Band](https://breakfastquay.com/rubberband/) time-stretch engine.
-  - **Extra depth** shifts the whole song down (or up) by semitones without changing speed. **Warm, heavy tone** boosts the bass and softens the highs.
+  - **Pitch** moves the whole song up or down by up to 12 semitones without changing its speed, live while it plays. *Keep the voice natural* moves only the notes, so singers still sound like themselves. **Warm, heavy tone** boosts the bass and softens the highs.
   - **Convolution reverb** (Room / Hall / Dreamy) with an **amount** slider, for the slowed + reverb sound: from a subtle space up to an echo as loud as the song. It has pre-delay and a low-cut so the song stays clear, and you hear it live in the quick preview. A limiter keeps everything from clipping, and edits are saved as 256 kbps AAC.
   - **🎛 Effects rack** with one-click **presets**: Nightcore, Slowed + reverb, Bass boosted, Lo-fi, Vaporwave, Karaoke, Old radio, Concert hall, Echo chamber, 16D.
     - **Tone:** 5-band EQ (sub bass, low mids, mids, presence, air).
@@ -70,7 +71,7 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
     - **Room:** none, small room, empty room, big empty hall or DJ hall, plus a room-amount slider
     - **Keep bass centred** on or off, and a **live radar** showing where the music is
     - Apply it to the whole song or only to parts marked with **8D this part**. The live preview uses the same engine as the saved file. The engine is tuned to keep the original sound quality: it corrects the head model's tone, keeps the bass in sync, and the audio is only compressed once, at the very end. **Classic 8D** (simple left/right circling) is still available.
-  - **Hi-Fi preview** renders the edit with the real engine so you hear exactly what will be saved. The quick preview is instant but only approximates the sound.
+  **Everything plays live** while you change it: pitch, speed, effects, reverb, 16D, reversed and repeated parts, fades. *Hear the finished file* (under Export) plays the file exactly as it will be saved.
   - Set fade in/out, undo/redo, zoom (`Ctrl`+scroll) and preview the edit live before saving.
   - **Save as new song** renders it with ffmpeg into your library. The original is kept.
 

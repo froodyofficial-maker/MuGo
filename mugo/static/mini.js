@@ -11,6 +11,7 @@ const MiniPlayer = (() => {
     doc.body.innerHTML = `
       <div class="mini" id="mini">
         <div class="mini-bg"><img alt=""></div>
+        <div class="mini-slab" data-glass="slab"></div>
         <button class="mini-art" data-c="open" title="Open MuGo"><img alt=""><span class="ph">${icon('music')}</span></button>
         <div class="mini-meta">
           <div class="mini-title">Nothing playing</div>
@@ -44,6 +45,8 @@ const MiniPlayer = (() => {
       if (s.ac && s.ac[0] !== ac) { ac = s.ac[0]; doc.documentElement.style.setProperty('--ac', ac); doc.documentElement.style.setProperty('--on-ac', s.ac[1]); }
       if (s.playing !== playing) { playing = s.playing; $('.mini-play').innerHTML = icon(s.playing ? 'pause' : 'play'); $('#mini').classList.toggle('paused', !s.playing); }
       if (s.liked !== liked) { liked = s.liked; $('.mini-like').innerHTML = icon(s.liked ? 'heartFill' : 'heart'); $('.mini-like').classList.toggle('on', !!s.liked); }
+      // the cover slowly drifts behind the glass as the song goes on
+      $('.mini-bg img').style.objectPosition = `50% ${(s.d ? 20 + s.t / s.d * 60 : 50).toFixed(1)}%`;
       $('.mini-fill').style.width = (s.d ? Math.min(100, s.t / s.d * 100) : 0) + '%';
       $('.cur').textContent = fmt(s.t); $('.dur').textContent = fmt(s.d);
     }

@@ -21,6 +21,7 @@ const Glass = (() => {
     bar:   { bezel: 22, depth: 46, n: 1.5, frost: 5,  split: 0,   rim: .75 },   // floating bars
     pill:  { bezel: 14, depth: 26, n: 1.5, frost: 4,  split: 0,   rim: .8 },    // capsules and round buttons
     lens:  { bezel: 16, depth: 34, n: 1.5, frost: 1,  split: .14, rim: .9 },    // clear buttons over artwork
+    slab:  { bezel: 18, depth: 60, n: 1.5, frost: 7,  split: .12, rim: 1 },     // the mini player
     rim:   { bezel: 24, depth: 40, n: 1.5, frost: 10, split: 0,   rim: .55, side: 1, sat: 1 },   // right-hand edge of a bigger panel
     panel: { bezel: 20, depth: 40, n: 1.5, frost: 12, split: 0,   rim: .55 },   // sidebar, queue, menus
   };

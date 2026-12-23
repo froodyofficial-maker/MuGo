@@ -10,7 +10,7 @@ const Editor = (() => {
   const REVERBS = { room: [1.4, .018, 7500], hall: [3.2, .035, 6000], dreamy: [5.8, .055, 4500] };
   const mmss = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
   let st = null, el = null, player = null;
-  const fresh = () => ({ speed: 1, reverb: '', amount: 0, bass: 0, warm: false, spin: false, fadeIn: 0, fadeOut: 0, fx: Effects.fresh(), preset: '' });
+  const fresh = () => ({ speed: 1, pitch: 0, natural: false, keep: false, reverb: '', amount: 0, bass: 0, warm: false, spin: false, fadeIn: 0, fadeOut: 0, fx: Effects.fresh(), preset: '' });
 
   /* ---------------- sound ---------------- */
   /** the kept parts, joined with 6 ms crossfades so a cut doesn't click */
@@ -47,8 +47,19 @@ const Editor = (() => {
     }
     return b;
   }
+  /** pitch, and speed that leaves the pitch alone (the same engine the Studio uses live) */
+  async function retune(src, semitones, rate, natural, step) {
+    const c = new OfflineAudioContext(2, Math.max(1, Math.ceil(src.length / rate)), RATE), n = await SignalsmithStretch(c, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    await n.addBuffers([src.getChannelData(0), src.getChannelData(Math.min(1, src.numberOfChannels - 1))]);
+    await n.schedule({ output: 0, active: true, input: 0, rate, semitones, tonalityHz: 8000, formantCompensation: natural });
+    n.connect(c.destination);
+    if (step) for (let i = 1; i < 10; i++) c.suspend(c.length / RATE * i / 10).then(() => { step(i / 10); c.resume(); }).catch(() => {});
+    return c.startRendering();
+  }
   /** the edited sound of `src`: speed → tone → effects → reverb → 16D → loudness → fades */
-  async function make(src, p, { start = 0, fades = true, step } = {}) {
+  async function make(src, p, { fades = true, step } = {}) {
+    const original = src, tuned = p.pitch || (p.keep && p.speed !== 1), all = step;
+    if (tuned) { src = await retune(src, p.pitch, p.keep ? p.speed : 1, p.natural, all && (k => all(k * .45))); if (p.keep) p = { ...p, speed: 1 }; if (all) step = k => all(.45 + k * .55); }
     const tail = p.reverb && !p.spin ? REVERBS[p.reverb][0] * .6 : 0, n = Math.ceil((src.duration / p.speed + tail) * RATE);
     const c = new OfflineAudioContext(2, Math.max(1, n), RATE), s = c.createBufferSource(); s.buffer = src; s.playbackRate.value = p.speed;
     const bq = (type, f, gain, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = gain; if (q) b.Q.value = q; return b; };
@@ -65,7 +76,7 @@ const Editor = (() => {
     let out = await c.startRendering();
     if (p.spin) out = await Spatial.renderOffline(out, { ...Spatial.DEFAULTS, room: 'studio', roomAmt: .7 }, null, step && (k => step(.4 + k * .6)));
     // effects change the sound, not the volume: as loud as the original, with only the peaks held back
-    const k = Math.min(4, Math.max(.2, Spatial.loudness(src, 0, src.length) / Math.max(1e-9, Spatial.loudness(out, 0, Math.min(out.length, Math.ceil(src.length / p.speed))))));
+    const k = Math.min(4, Math.max(.2, Spatial.loudness(original, 0, original.length) / Math.max(1e-9, Spatial.loudness(out, 0, Math.min(out.length, Math.ceil(src.length / p.speed))))));
     const L = out.getChannelData(0), R = out.getChannelData(1), fi = fades ? p.fadeIn * RATE : 0, fo = fades ? p.fadeOut * RATE : 0, N = out.length; let peak = 0;
     for (let i = 0; i < N; i++) { L[i] *= k; R[i] *= k; const m = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (m > peak) peak = m; }
     if (peak > Spatial.CEIL) Spatial.limit(out);
@@ -93,7 +104,7 @@ const Editor = (() => {
   }
   function name() {
     const p = Effects.PRESETS.find(x => x.id === st.p.preset), t = [];
-    if (p) t.push(p.label.toLowerCase()); else { if (st.p.speed !== 1) t.push(st.p.speed < 1 ? 'slowed' : 'sped up'); if (st.p.reverb) t.push('reverb'); if (st.p.spin) t.push('16D'); if (st.p.bass > 0) t.push('bass'); }
+    if (p) t.push(p.label.toLowerCase()); else { if (st.p.speed !== 1) t.push(st.p.speed < 1 ? 'slowed' : 'sped up'); if (st.p.pitch) t.push(`${st.p.pitch > 0 ? 'higher' : 'lower'}`); if (st.p.reverb) t.push('reverb'); if (st.p.spin) t.push('16D'); if (st.p.bass > 0) t.push('bass'); }
     return `${st.song.title} (${t.join(' + ') || (st.mode === 'all' ? 'edit' : 'cut')})`.replace('16d', '16D');
   }
   async function save(title) {
@@ -110,24 +121,27 @@ const Editor = (() => {
 
   /* ---------------- preview: 25 seconds from the marker ---------------- */
   let job = 0;
-  async function play() {
-    if (player) return stop();
+  async function play(again) {
+    if (player && !again) return stop();
     const my = ++job, parts = pieces(); if (!parts.length) return toast('Nothing is left. Move the handles.', true);
-    let from = st.at; if (!parts.some(([x, y]) => from >= x && from < y - .1)) from = st.at = (parts.find(([x]) => x >= from) || parts[0])[0];
+    let from = again && player ? where() : st.at; if (!parts.some(([x, y]) => from >= x && from < y - .1)) from = (parts.find(([x]) => x >= from) || parts[0])[0];
     const cut = []; let left = 25 * st.p.speed;                    // seconds of the original still to take
     for (const [x, y] of parts) { if (y <= from || left <= 0) continue; const s = Math.max(x, from), e = Math.min(y, s + left); cut.push([s, e]); left -= e - s; }
-    btn('busy');
+    if (!again) btn('busy');
     try {
-      const ctx = st.ctx ||= new AudioContext({ sampleRate: RATE, latencyHint: 'playback' }); ctx.resume();
+      const ctx = st.ctx ||= new AudioContext({ sampleRate: RATE, latencyHint: 'playback' }), t0 = ctx.currentTime, was = player?.speed || 1; ctx.resume();
       await pause(); const out = await make(join(st.buf, cut), st.p, { fades: false });
       if (my !== job || !st) return;
       if (!audio.paused) audio.pause();
-      const s = ctx.createBufferSource(); s.buffer = out; s.connect(ctx.destination); s.onended = () => { if (player?.s === s) stop(); }; s.start();
-      player = { s, t0: ctx.currentTime, cut }; btn('pause'); tick();
+      const s = ctx.createBufferSource(), g = ctx.createGain(), old = player, now = ctx.currentTime; s.buffer = out; s.connect(g).connect(ctx.destination); s.onended = () => { if (player?.s === s) stop(); };
+      // the old sound went on while the new one was made: start the new one at the same place
+      const skip = old ? Math.min(Math.max(0, (now - t0) * was / st.p.speed), out.duration - .1) : 0; s.start(now, skip);
+      if (old) { g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + .08); old.g.gain.setValueAtTime(1, now); old.g.gain.linearRampToValueAtTime(0, now + .08); old.s.onended = null; old.s.stop(now + .1); }
+      player = { s, g, t0: now - skip, cut, speed: st.p.speed }; btn('pause'); if (!old) tick();
     } catch (e) { btn('play'); toast('Preview failed: ' + (e.message || e), true); }
   }
-  function stop() { job++; if (player) { const p = player; player = null; try { p.s.stop(); } catch {} } if (st) { btn('play'); draw(); } }
-  function where() { let t = (st.ctx.currentTime - player.t0) * st.p.speed; for (const [x, y] of player.cut) { if (t < y - x) return x + t; t -= y - x; } return player.cut.at(-1)[1]; }
+  function stop() { clearTimeout(soon); job++; if (player) { const p = player; player = null; try { p.s.stop(); } catch {} } if (st) { btn('play'); draw(); } }
+  function where() { let t = (st.ctx.currentTime - player.t0) * player.speed; for (const [x, y] of player.cut) { if (t < y - x) return x + t; t -= y - x; } return player.cut.at(-1)[1]; }
   function tick() { if (!player || !st) return; draw(where()); requestAnimationFrame(tick); }
   function btn(k) { const b = el?.querySelector('.playbig'); if (!b) return; b.classList.toggle('get-wait', k === 'busy'); b.innerHTML = icon(k === 'pause' ? 'pause' : k === 'busy' ? 'sync' : 'play'); b.querySelector('svg').style.animation = k === 'busy' ? 'spin 1s linear infinite' : ''; }
 
@@ -168,18 +182,22 @@ const Editor = (() => {
   }
   const slider = (k, label, min, max, stepv) => `<label class="sl"><span>${label}</span><b data-v="${k}"></b><input type="range" min="${min}" max="${max}" step="${stepv}" data-k="${k}"></label>`;
   function sync() {
-    const p = st.p, show = { speed: p.speed.toFixed(2) + '×', amount: p.spin ? 'not with 16D' : p.reverb ? Math.round(p.amount * 100) + '%' : 'off', bass: (p.bass > 0 ? '+' : '') + p.bass + ' dB', fadeIn: p.fadeIn ? p.fadeIn + ' s' : 'off', fadeOut: p.fadeOut ? p.fadeOut + ' s' : 'off' };
+    const p = st.p, show = { speed: p.speed.toFixed(2) + '×', pitch: p.pitch ? `${p.pitch > 0 ? '+' : '−'}${Math.abs(p.pitch)}` : 'original', amount: p.spin ? 'not with 16D' : p.reverb ? Math.round(p.amount * 100) + '%' : 'off', bass: (p.bass > 0 ? '+' : '') + p.bass + ' dB', fadeIn: p.fadeIn ? p.fadeIn + ' s' : 'off', fadeOut: p.fadeOut ? p.fadeOut + ' s' : 'off' };
     for (const k in show) { el.querySelector(`[data-v="${k}"]`).textContent = show[k]; el.querySelector(`[data-k="${k}"]`).value = p[k]; }
     el.querySelector('[data-k="amount"]').disabled = p.spin;
     el.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('on', b.dataset.preset === p.preset));
+    el.querySelectorAll('[data-flag]').forEach(b => b.classList.toggle('on', !!p[b.dataset.flag]));
     el.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === st.mode)); draw();
   }
   function preset(id) {
-    const p = Effects.PRESETS.find(x => x.id === id), same = st.p.preset === id; stop();
-    st.p = { ...fresh(), fadeIn: st.p.fadeIn, fadeOut: st.p.fadeOut };
+    const p = Effects.PRESETS.find(x => x.id === id), same = st.p.preset === id;
+    st.p = { ...fresh(), pitch: st.p.pitch, natural: st.p.natural, fadeIn: st.p.fadeIn, fadeOut: st.p.fadeOut };
     if (!same) Object.assign(st.p, { preset: id, speed: p.speed || 1, reverb: p.reverb || '', amount: p.reverbAmount || 0, warm: !!p.warm, spin: p.eightD === 'all', fx: { ...Effects.fresh(), ...(p.fx || {}) } });
-    sync();
+    sync(); changed();
   }
+  let soon = 0;
+  /** something changed: if the preview is playing, let it go on and switch to the new sound */
+  function changed() { if (!player) return; clearTimeout(soon); soon = setTimeout(() => { if (player) play(true); }, 220); }
   async function open(id) {
     const s = S.byId[id]; if (!s || el) return;
     if ((s.duration || 0) > MAX) return toast('The phone can edit songs up to 15 minutes. Use MuGo on your PC for longer ones.', true);
@@ -189,15 +207,16 @@ const Editor = (() => {
       <div class="ed-body"><div class="ed-wave"><canvas></canvas></div><div class="ed-times"></div>
         <div class="seg"><button data-mode="all">Whole song</button><button data-mode="keep">Keep part</button><button data-mode="cut">Cut part out</button></div>
         <h4>Sound</h4><div class="chips">${Effects.PRESETS.map(p => `<button class="chip" data-preset="${p.id}">${p.label}</button>`).join('')}</div>
-        <h4>Adjust</h4>${slider('speed', 'Speed', .5, 1.5, .01)}${slider('amount', 'Reverb', 0, 1, .05)}${slider('bass', 'Bass', -10, 12, 1)}${slider('fadeIn', 'Fade in', 0, 10, .5)}${slider('fadeOut', 'Fade out', 0, 10, .5)}</div>
+        <h4>Adjust</h4>${slider('pitch', 'Pitch', -12, 12, .5)}<div class="chips"><button class="chip" data-flag="natural">Keep the voice natural</button></div>${slider('speed', 'Speed', .5, 1.5, .01)}<div class="chips"><button class="chip" data-flag="keep">Speed without changing pitch</button></div>${slider('amount', 'Reverb', 0, 1, .05)}${slider('bass', 'Bass', -10, 12, 1)}${slider('fadeIn', 'Fade in', 0, 10, .5)}${slider('fadeOut', 'Fade out', 0, 10, .5)}</div>
       <div class="ed-bar" data-glass="bar"><button class="playbig" data-e="play" aria-label="Preview">${icon('play')}</button><div class="rt"><b>Preview</b><small>25 seconds from the marker</small></div></div>`;
     document.body.appendChild(el); touch(el.querySelector('canvas')); wait('Opening the song');
-    el.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; stop(); st.p[k] = +e.target.value; if (k === 'amount') st.p.reverb = st.p.amount ? st.p.reverb || 'hall' : ''; if (k !== 'fadeIn' && k !== 'fadeOut') st.p.preset = ''; sync(); });
+    el.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; st.p[k] = +e.target.value; if (k === 'amount') st.p.reverb = st.p.amount ? st.p.reverb || 'hall' : ''; if (!['fadeIn', 'fadeOut', 'pitch'].includes(k)) st.p.preset = ''; sync(); if (k !== 'fadeIn' && k !== 'fadeOut') changed(); });
     el.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.preset) return preset(b.dataset.preset);
+      if (b.dataset.flag) { st.p[b.dataset.flag] = !st.p[b.dataset.flag]; sync(); return changed(); }
       if (b.dataset.mode) { stop(); st.mode = b.dataset.mode; if (st.mode !== 'all' && !(st.b > st.a)) { st.a = st.dur * .25; st.b = st.dur * .75; } return sync(); }
-      if (b.dataset.e === 'close') close(); if (b.dataset.e === 'play') play(); if (b.dataset.e === 'save') ask();
+      if (b.dataset.e === 'close') close(); if (b.dataset.e === 'play') play(false); if (b.dataset.e === 'save') ask();
     });
     const my = st;
     try {

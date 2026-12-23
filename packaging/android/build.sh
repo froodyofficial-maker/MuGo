@@ -6,7 +6,7 @@ cd "$here"
 rm -rf www android && mkdir -p www
 cp -r "$root/mugo/static/m/." www/
 # shared with the desktop page
-cp "$root"/mugo/static/{glass,effects,spatial}.js www/
+cp "$root"/mugo/static/{glass,effects,spatial,stretch}.js "$root/mugo/static/stretch-LICENSE.txt" www/
 mkdir -p www/fonts && cp "$root"/mugo/static/fonts/{inter-latin-opsz-normal.woff2,inter-latin-ext-opsz-normal.woff2,Inter-LICENSE.txt} www/fonts/
 npm install --no-audit --no-fund --silent
 npx cap add android

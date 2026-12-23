@@ -408,7 +408,7 @@ kbd { font: 400 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; c
 .np-body { position: relative; z-index: 1; height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 5vw; padding: 6vh 7vw; }
 .np-art-wrap { position: relative; justify-self: end; width: min(42vw, 66vh); aspect-ratio: 1; will-change: transform; }
 .np-art { position: relative; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; box-shadow: 3px 5px 30px rgba(0,0,0,.4); }
-.np-glow { position: absolute; inset: 10%; border-radius: 30px; background: rgba(var(--dyn), .8); filter: blur(70px); opacity: .3; }
+.np-glow { will-change: transform, opacity; position: absolute; inset: 10%; border-radius: 30px; background: rgba(var(--dyn), .8); filter: blur(70px); opacity: .3; }
 .np-info { max-width: 460px; width: 100%; color: #fff; }
 .np-title { font-size: clamp(28px, 3.2vw, 44px); font-weight: 600; letter-spacing: -.028em; line-height: 1.08; margin: 0 0 4px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: .08em; }
 .np-artist { font-size: 19px; color: rgba(255,255,255,.72); }
@@ -517,6 +517,8 @@ kbd { font: 400 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; c
 .seg-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; background: var(--surface); font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
 .seg-row:hover { background: var(--surface-2); } .seg-row .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; } .seg-row .lbl { flex: 1; } .seg-row .icon-btn { width: 24px; height: 24px; }
 .num-input { width: 64px; height: 32px; text-align: center; }
+.tune { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--surface); }
+.tune input { width: 220px; } .tune-v { min-width: 104px; font-variant-numeric: tabular-nums; } .tune .sel-label { flex: 1 1 260px; }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 10px; }
 .legend span { display: flex; align-items: center; gap: 6px; } .legend i { width: 9px; height: 9px; border-radius: 50%; }
 .result-len { font-size: 24px; font-weight: 600; letter-spacing: -.028em; }

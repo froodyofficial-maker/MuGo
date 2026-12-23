@@ -1076,8 +1076,11 @@ function drawViz() {
     if (audio.paused) { vctx.fillStyle = rgb(.35); for (let i = 0; i < 24; i++) bar(i / 24 * w, h / 2 + 5 * Math.sin(t / 700 + i), 4, 4); }
   }
   bass /= Math.max(1, bars / 8);
-  const glow = $('.np-glow'); glow.style.transform = `scale(${1 + bass * .18})`; glow.style.opacity = .35 + bass * .6;
-  $('.np-art').style.transform = `scale(${1 + bass * .025})`;
+  // one smooth value for each thing that moves: up quickly, down slowly, never a jump between two formulas
+  const ease = (k, to, up, down) => { const v = drawViz[k] ?? to; return drawViz[k] = v + (to - v) * (to > v ? up : down); };
+  const b1 = ease('bass', audio.paused ? 0 : bass, .3, .09), fl = ease('flash', shake.on && shakeCfg.flash ? shake.flash : 0, .45, .1);
+  const glow = $('.np-glow'); glow.style.transform = `scale(${(1 + b1 * .14).toFixed(4)})`; glow.style.opacity = Math.min(.85, .3 + b1 * .22 + fl * .33).toFixed(3);
+  $('.np-art').style.transform = `scale(${(1 + b1 * .025).toFixed(4)})`;
   shakeFrame();
 }
 
@@ -1104,10 +1107,16 @@ function onset(hist, v, len, k, floor) {
   const thr = avg + Math.max(sd * k, avg * .3);
   return v > thr && v > floor ? Math.min(1, (v - thr) / (thr + 1e-6) + .35) : 0;
 }
+/** Screen shake moves the picture and the words. Glass stays still: moving it means bending the page behind it
+    again on every frame, which flickers. */
+function moveScreen(x, y) {
+  const v = x || y ? `${x.toFixed(2)}px ${y.toFixed(2)}px` : ''; if (moveScreen.v === v) return; moveScreen.v = v;
+  for (const e of $$('.np-art-wrap, .np-title, .np-artist, .np-viz')) e.style.translate = v;
+}
 function shakeFrame() {
-  const wrap = $('.np-art-wrap'), body = $('.np-body');
+  const wrap = $('.np-art-wrap');
   if (!shake.on || !beatAn || (audio.paused && Math.abs(shake.x) + Math.abs(shake.vx) < .05)) {
-    wrap.style.transform = ''; body.style.transform = '';
+    wrap.style.transform = ''; moveScreen(0, 0);
     Object.assign(shake, { x: 0, y: 0, r: 0, z: 0, vx: 0, vy: 0, vr: 0, vz: 0 });
     return;
   }
@@ -1167,9 +1176,8 @@ function shakeFrame() {
     tilt: `perspective(900px) rotateX(${f(y * .9)}deg) rotateY(${f(-x * 1.1)}deg) scale(${f(1 + z)})`,
     wobble: `rotate(${f(r * 2.2)}deg) skew(${f(x * .3)}deg, ${f(y * .25)}deg) scale(${f(1 + z)})`,
   }[shakeCfg.style] || '';
-  body.style.transform = shakeCfg.screen ? `translate(${f(x * .12)}px, ${f(y * .12)}px)` : '';
+  if (shakeCfg.screen) moveScreen(x * .12, y * .12); else moveScreen(0, 0);
   shake.flash *= .88;
-  if (shakeCfg.flash && shake.flash > .02) $('.np-glow').style.opacity = Math.min(1, .45 + shake.flash * .7);
 }
 function setShakes(v) {
   shake.on = v; store.set('shakes', v);
@@ -1211,6 +1219,7 @@ async function openMini() {
   pipWin = await documentPictureInPicture.requestWindow({ width: 384, height: 96 });
   const link = pipWin.document.createElement('link'); link.rel = 'stylesheet'; link.href = location.origin + '/static/mini.css';
   pipWin.document.head.appendChild(link);
+  const gl = pipWin.document.createElement('script'); gl.src = location.origin + '/static/glass.js'; gl.onload = () => pipWin.eval('Glass.start()'); pipWin.document.head.appendChild(gl);
   const m = MiniPlayer.mount(pipWin.document, {
     state: async () => MuGoRemote.state(),
     cmd: async c => { MuGoRemote.cmd(c); return MuGoRemote.state(); },
