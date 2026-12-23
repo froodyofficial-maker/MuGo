@@ -32,6 +32,7 @@ BUNDLED_BIN = BUNDLE_DIR / "bin"  # ffmpeg / deno shipped inside the installer
 DATA_DIR = Path(os.environ.get("MUGO_HOME", Path.home() / "MuGo")).expanduser()
 AUDIO_DIR = DATA_DIR / "audio"
 THUMB_DIR = DATA_DIR / "thumbs"
+VIDEO_DIR = DATA_DIR / "videos"
 DB_PATH = DATA_DIR / "library.json"
 YTDLP_ZIP = DATA_DIR / "bin" / "yt-dlp.zip"  # auto-updated copy of yt-dlp
 
@@ -58,6 +59,7 @@ class Library:
         self.lock = threading.RLock()
         self.songs: dict[str, dict] = {}
         self.playlists: list[dict] = []
+        self.videos: dict[str, dict] = {}      # videos saved from YouTube as MP4
         self._dirty = False
         self.load()
 
@@ -67,13 +69,14 @@ class Library:
                 data = json.loads(self.path.read_text("utf-8"))
                 self.songs = {s["id"]: s for s in data.get("songs", [])}
                 self.playlists = data.get("playlists", [])
+                self.videos = {v["id"]: v for v in data.get("videos", [])}
             except Exception as e:  # corrupt file: keep a backup, start fresh
                 print(f"[MuGo] could not read library ({e}); backing it up")
                 shutil.copy(self.path, self.path.with_suffix(".broken.json"))
 
     def save(self):
         with self.lock:
-            data = {"songs": list(self.songs.values()), "playlists": self.playlists}
+            data = {"songs": list(self.songs.values()), "playlists": self.playlists, "videos": list(self.videos.values())}
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, indent=1), "utf-8")
             os.replace(tmp, self.path)
@@ -92,6 +95,7 @@ class Library:
             return {
                 "songs": [dict(s) for s in songs],
                 "playlists": [dict(p, songs=list(p["songs"])) for p in self.playlists],
+                "videos": [dict(v) for v in sorted(self.videos.values(), key=lambda v: v.get("added", 0), reverse=True)],
             }
 
     def playlist(self, pid: str) -> dict | None:
@@ -296,6 +300,99 @@ def download(vid: str):
         song.update(status="error", error=msg[:300])
         print(f"[MuGo] ✗ {vid}: {msg}")
     lib.save()
+
+
+# ---- YouTube: search, and saving a video as an MP4
+video_jobs: "queue.Queue[str]" = queue.Queue()
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+VIDEO_HEIGHTS = (480, 720, 1080, 2160)
+_yt_cache: dict[tuple, tuple[float, list]] = {}
+
+
+def yt_search(q: str, n: int) -> list[dict]:
+    """The first n YouTube results for q (videos only), without downloading anything."""
+    key = (q.casefold(), n)
+    hit = _yt_cache.get(key)
+    if hit and now() - hit[0] < 900:
+        return hit[1]
+    yt_dlp = import_ytdlp()
+    with yt_dlp.YoutubeDL({**ydl_base_opts(), "extract_flat": True, "skip_download": True}) as ydl:
+        info = ydl.extract_info(f"ytsearch{n}:{q}", download=False)
+    out = []
+    for e in info.get("entries") or []:
+        vid = e.get("id") or ""
+        if not VIDEO_ID.fullmatch(vid):      # channels and playlists
+            continue
+        out.append({
+            "id": vid, "title": e.get("title") or vid,
+            "channel": (e.get("channel") or e.get("uploader") or "").removesuffix(" - Topic"),
+            "duration": e.get("duration") or 0, "views": e.get("view_count") or 0,
+            "live": e.get("live_status") in ("is_live", "is_upcoming"),
+            "thumb": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+        })
+    if len(_yt_cache) > 60:
+        _yt_cache.pop(next(iter(_yt_cache)))
+    _yt_cache[key] = (now(), out)
+    return out
+
+
+def download_video(vid: str):
+    video = lib.videos.get(vid)
+    if not video:
+        return
+    yt_dlp = import_ytdlp()
+    video.update(status="downloading", progress=0, error=None)
+    seen: dict[str, tuple[float, float]] = {}   # picture and sound arrive as two files: show one progress
+
+    def hook(d):
+        if vid not in lib.videos:               # removed while downloading
+            raise RuntimeError("cancelled")
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        if d.get("status") == "downloading" and total:
+            seen[d.get("filename") or ""] = (d.get("downloaded_bytes", 0), total)
+            want = sum(f.get("filesize") or f.get("filesize_approx") or 0
+                       for f in (d.get("info_dict") or {}).get("requested_formats") or [])
+            whole = max(want, sum(t for _, t in seen.values()))
+            video["progress"] = max(video["progress"], min(99, round(sum(g for g, _ in seen.values()) * 100 / whole, 1)))
+
+    h = video.get("height") or 1080
+    opts = {
+        **ydl_base_opts(),
+        "format": f"bv*[height<={h}]+ba/b[height<={h}]/b",
+        "format_sort": [f"res:{h}", "vcodec:h264", "acodec:aac"],   # plays everywhere, Windows included
+        "merge_output_format": "mp4",
+        "outtmpl": str(VIDEO_DIR / f"{vid}.%(ext)s"),
+        "noplaylist": True, "noprogress": True, "progress_hooks": [hook],
+        "postprocessors": [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}],
+    }
+    try:
+        VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=True)
+        out = VIDEO_DIR / f"{vid}.mp4"
+        if not out.exists():
+            raise RuntimeError("download finished but no video file was found")
+        video.update(title=info.get("title") or video["title"], duration=info.get("duration") or video["duration"],
+                     channel=(info.get("channel") or info.get("uploader") or video["channel"]).removesuffix(" - Topic"),
+                     file=out.name, size=out.stat().st_size, status="ready", progress=100)
+        print(f"[MuGo] ✓ video: {video['title']}")
+    except Exception as e:
+        msg = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "")
+        video.update(status="error", error=msg[:300])
+        if vid not in lib.videos:
+            for f in VIDEO_DIR.glob(f"{vid}.*"):
+                f.unlink(missing_ok=True)
+        print(f"[MuGo] ✗ video {vid}: {msg}")
+    lib.save()
+
+
+def video_worker():
+    while True:
+        vid = video_jobs.get()
+        try:
+            download_video(vid)
+        except Exception as e:
+            print(f"[MuGo] video worker error: {e}")
 
 
 def resolve_playlist(url: str):
@@ -835,7 +932,7 @@ def add():
     vid = YT_ID_RE.search(url)
     pl = PLAYLIST_RE.search(url)
     if vid:
-        song = enqueue_video(vid.group(1))
+        song = enqueue_video(vid.group(1), str((request.json or {}).get("title") or "")[:200] or None)
         return jsonify({"kind": "video", "song": song})
     if pl:
         threading.Thread(target=resolve_playlist, args=(url,), daemon=True).start()
@@ -843,6 +940,76 @@ def add():
     if re.fullmatch(r"[A-Za-z0-9_-]{11}", url):
         return jsonify({"kind": "video", "song": enqueue_video(url)})
     return jsonify({"error": "That doesn't look like a YouTube link"}), 400
+
+
+@app.get("/api/yt/search")
+def yt_search_api():
+    q = (request.args.get("q") or "").strip()[:200]
+    if not q:
+        return jsonify(results=[])
+    try:
+        n = max(1, min(60, int(request.args.get("n", 20))))
+    except ValueError:
+        n = 20
+    try:
+        return jsonify(results=yt_search(q, n))
+    except Exception as e:
+        msg = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "")
+        print(f"[MuGo] YouTube search failed: {msg}")
+        return jsonify(error="YouTube didn't answer. Check your internet connection and try again."), 502
+
+
+@app.post("/api/yt/video")
+def yt_video_save():
+    b = request.json or {}
+    vid = str(b.get("id") or "")
+    if not VIDEO_ID.fullmatch(vid):
+        return jsonify(error="That isn't a YouTube video"), 400
+    height = b.get("height") if b.get("height") in VIDEO_HEIGHTS else 1080
+    with lib.lock:
+        old = lib.videos.get(vid)
+        if old and old["status"] in ("queued", "downloading"):
+            return jsonify(old)
+        if old and old["status"] == "ready" and (VIDEO_DIR / (old.get("file") or "-")).exists():
+            return jsonify(old)
+        dur = b.get("duration")
+        lib.videos[vid] = video = {
+            "id": vid, "title": str(b.get("title") or "Fetching info…")[:200], "channel": str(b.get("channel") or "")[:120],
+            "duration": dur if isinstance(dur, (int, float)) else 0, "height": height, "file": None, "size": 0,
+            "status": "queued", "progress": 0, "error": None, "added": now()}
+        lib.save()
+    video_jobs.put(vid)
+    return jsonify(video)
+
+
+@app.delete("/api/yt/video/<vid>")
+def yt_video_delete(vid):
+    with lib.lock:
+        lib.videos.pop(vid, None) or abort(404)
+        lib.save()
+    for f in VIDEO_DIR.glob(f"{vid}.*"):
+        try:
+            f.unlink()
+        except OSError:
+            pass   # still being written: the download notices and cleans up
+    return jsonify(ok=True)
+
+
+@app.post("/api/yt/video/<vid>/show")
+def yt_video_show(vid):
+    v = lib.videos.get(vid) or abort(404)
+    show_in_folder(VIDEO_DIR / (v.get("file") or ""))
+    return jsonify(ok=True)
+
+
+@app.get("/media/video/<vid>")
+def video_file(vid):
+    v = lib.videos.get(vid)
+    path = VIDEO_DIR / ((v or {}).get("file") or "-")
+    if not v or not path.exists():
+        abort(404)
+    name = re.sub(r'[\\/:*?"<>|]', "", f"{v['title']}.mp4")
+    return send_file(path, conditional=True, as_attachment=bool(request.args.get("download")), download_name=name)
 
 
 @app.patch("/api/songs/<sid>")
@@ -1358,7 +1525,7 @@ def cleanup_cache(max_age: float = 600) -> None:
 @app.get("/api/storage")
 def storage():
     size = lambda d: sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.exists() else 0
-    return jsonify(audio=size(AUDIO_DIR), thumbs=size(THUMB_DIR), cache=size(DATA_DIR / "cache"),
+    return jsonify(videos=size(VIDEO_DIR), audio=size(AUDIO_DIR), thumbs=size(THUMB_DIR), cache=size(DATA_DIR / "cache"),
                    songs=len(lib.songs), path=str(DATA_DIR))
 
 
@@ -1715,6 +1882,8 @@ def phone_app():
 
 @app.get("/m/<path:p>")
 def phone_app_files(p):
+    if p == "glass.js" or p.startswith("fonts/"):      # shared with the desktop page
+        return send_from_directory(STATIC_DIR, p)
     return send_from_directory(STATIC_DIR / "m", p)
 
 
@@ -1916,6 +2085,10 @@ def main():
             jobs.put(s["id"])
         elif s["source"] == "edit" and s["status"] == "processing":
             s.update(status="error", error="Render was interrupted — open it in the editor again")
+    for v in lib.videos.values():
+        if v["status"] in ("queued", "downloading"):
+            v["status"] = "queued"
+            video_jobs.put(v["id"])
     lib.save()
     cleanup_cache(0)   # leftovers from last time
 
@@ -1925,6 +2098,7 @@ def main():
     threading.Thread(target=update_ytdlp, daemon=True).start()
     for _ in range(2):
         threading.Thread(target=worker, daemon=True).start()
+    threading.Thread(target=video_worker, daemon=True).start()
     threading.Thread(target=autosave, daemon=True).start()
 
     print(f"\n  ♪ MuGo is running →  {url}\n  Library folder: {DATA_DIR}\n"
@@ -2008,7 +2182,7 @@ def _tray_loop(opener, on_quit=None):
     ico = BUNDLE_DIR / "packaging" / "mugo.ico"
     if not ico.exists():
         ico = APP_DIR.parent / "packaging" / "mugo.ico"
-    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (255, 112, 84, 255))
+    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (255, 176, 31, 255))
 
     def quit_app(icon, _item):
         try:
@@ -2027,6 +2201,14 @@ def _tray_loop(opener, on_quit=None):
     global TRAY_ICON
     TRAY_ICON = pystray.Icon("MuGo", image, "MuGo — music", menu)
     TRAY_ICON.run()
+
+
+def show_in_folder(path: Path):
+    """Open the folder with the file selected (Windows), or just the folder."""
+    if os.name == "nt" and path.is_file():
+        subprocess.Popen(f'explorer /select,"{path}"')
+    else:
+        open_folder(path.parent)
 
 
 def open_folder(path: Path):

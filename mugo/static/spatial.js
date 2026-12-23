@@ -347,29 +347,28 @@ const Spatial = (() => {
     if (!W) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), dim = css.getPropertyValue('--wave').trim();
     const r = ROOMS[s.room];
     const extent = Math.max(s.distance * 1.7, r ? Math.max(r.w, r.d) / 2 : 0, 2.2);
     const sc = Math.min(W, H) / 2 / extent * .92, cx = W / 2, cy = H / 2;
     const P = ([px, , pz]) => [cx + px * sc, cy + pz * sc];
     // rings
-    x.strokeStyle = 'rgba(255,255,255,.07)'; x.lineWidth = 1;
+    x.strokeStyle = css.getPropertyValue('--border').trim(); x.lineWidth = 1;
     for (let m = 1; m <= extent; m++) { x.beginPath(); x.arc(cx, cy, m * sc, 0, Math.PI * 2); x.stroke(); }
-    if (r) { x.strokeStyle = 'rgba(192,132,252,.45)'; x.setLineDash([5, 5]); x.strokeRect(cx - r.w / 2 * sc, cy - r.d / 2 * sc, r.w * sc, r.d * sc); x.setLineDash([]); }
+    if (r) { x.strokeStyle = dim; x.setLineDash([5, 5]); x.strokeRect(cx - r.w / 2 * sc, cy - r.d / 2 * sc, r.w * sc, r.d * sc); x.setLineDash([]); }
     // path (next lap and a bit)
     x.beginPath();
     for (let i = 0; i <= 160; i++) { const [px, py] = P(position(s, t + i / 160 * s.period * 1.3)); i ? x.lineTo(px, py) : x.moveTo(px, py); }
-    const grad = x.createLinearGradient(0, 0, W, H); grad.addColorStop(0, 'rgba(192,132,252,.7)'); grad.addColorStop(1, 'rgba(244,114,182,.7)');
-    x.strokeStyle = grad; x.lineWidth = 1.6; x.stroke();
+    x.strokeStyle = 'rgba(255,176,31,.75)'; x.lineWidth = 1.6; x.stroke();
     // head (nose points to the front)
-    x.fillStyle = '#e9e6f5'; x.beginPath(); x.arc(cx, cy, 9, 0, Math.PI * 2); x.fill();
+    x.fillStyle = ink; x.beginPath(); x.arc(cx, cy, 9, 0, Math.PI * 2); x.fill();
     x.beginPath(); x.moveTo(cx - 4, cy - 8); x.lineTo(cx, cy - 15); x.lineTo(cx + 4, cy - 8); x.fill();
-    x.fillStyle = '#b9b4cc'; x.fillRect(cx - 12, cy - 3, 3, 7); x.fillRect(cx + 9, cy - 3, 3, 7);
+    x.fillStyle = ink; x.fillRect(cx - 12, cy - 3, 3, 7); x.fillRect(cx + 9, cy - 3, 3, 7);
     // current position; size = height
     const p = position(s, t), [px, py] = P(p), size = 7 + p[1] * 3;
-    x.shadowColor = on ? 'rgba(244,114,182,.9)' : 'transparent'; x.shadowBlur = 16;
-    x.fillStyle = on ? '#f472b6' : 'rgba(244,114,182,.5)';
-    x.beginPath(); x.arc(px, py, Math.max(3, size), 0, Math.PI * 2); x.fill(); x.shadowBlur = 0;
-    x.fillStyle = 'rgba(255,255,255,.4)'; x.font = '700 10px system-ui'; x.textAlign = 'center';
+    x.fillStyle = on ? '#ffb01f' : 'rgba(255,176,31,.55)';
+    x.beginPath(); x.arc(px, py, Math.max(3, size), 0, Math.PI * 2); x.fill();
+    x.fillStyle = dim; x.font = '600 11px system-ui'; x.textAlign = 'center';
     x.fillText('FRONT', cx, 12); x.fillText('BACK', cx, H - 5);
   }
 

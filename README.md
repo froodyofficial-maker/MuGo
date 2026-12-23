@@ -21,8 +21,10 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
 
 ## What's new
 
-- **🎨 New look:** a calmer, more compact design with smooth, springy motion. The accent colour across the whole app is taken from the cover of the song that's playing, and the player floats at the bottom as a glass bar.
-- **🎤 DJ hall show:** every 16D song plays with a night-time festival: a DJ at the decks, your cover on the LED wall, a crowd that jumps on the beat, and a real light show (moving heads, haze, lasers, blinders) whose patterns and colours change with the music. Turn it off in ⚙ Settings → Fun.
+- **▶ YouTube inside MuGo:** search YouTube, watch a video, then press **Add song** to keep the audio in your library, or **Video** to save the whole thing as an MP4 (480p up to 4K). Saved videos are on the Downloads page and play offline. The start page suggests songs from the artist you play most, which means that artist's name is searched on YouTube when you open it.
+- **🥭 New design:** MuGo's own mango and leaf-green look. Dark by default, with Light and Auto in ⚙ Settings → Look. One search field for your library, YouTube and links.
+- **🪟 Real glass:** the sidebar, player, menus and buttons refract what is behind them, using a lens map calculated from the shape of each panel. You can turn it off in ⚙ Settings → Look.
+- **🎤 DJ hall show:** every 16D song plays with a night-time festival: a DJ at the decks, your cover on the LED wall, a crowd that jumps on the beat, and a real light show (moving heads, haze, lasers, blinders) whose patterns and colours change with the music. Turn it off in ⚙ Settings → Extras.
 - **📱 MuGo for Android + Phone sync:** turn on ⚙ Settings → Phone sync, type the address and pairing code into the app, and every song, cover and playlist copies over your Wi-Fi for offline listening. Phone plays count in your recaps. If the phone can't connect, **Fix connection** lets it through Windows Firewall, and the panel shows whether your phone got through.
 - **📊 Recaps:** monthly recaps, and the big yearly one in December, as swipeable story cards (top songs, artists, minutes, listening personality). Save a card as an image or turn a recap into a playlist. Listening from before recaps existed is included, estimated from your play counts.
 - **📂 Add files from your computer:** MP3, FLAC, WAV, OGG, M4A and videos, with their tags and cover art.
@@ -36,13 +38,12 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
 - **Studio organisation:** songs are grouped by original, with every edited version listed underneath and labelled (16D, slowed, reverb, lo-fi…). Search, filter and sort them, and jump between versions inside the Studio.
 - **Light on your computer:** a smaller ffmpeg build, unused parts left out, temporary render files cleaned up automatically, and smaller thumbnails. ⚙ Settings shows how much space your library uses and has a *Clean up* button.
 
-- **Paste to add.** Use the top bar, press `Ctrl/⌘+V` anywhere on the page, or drag a link onto the window. Videos, Shorts, `music.youtube.com` links and whole playlists all work.
+- **Paste to add.** Use the search field at the top, press `Ctrl/⌘+V` anywhere on the page, or drag a link onto the window. Videos, Shorts, `music.youtube.com` links and whole playlists all work.
 - **Background downloads** with live progress rings. If you close the app mid-download, it resumes the next time you start it.
 - **Offline playback.** Audio (`.m4a`) and thumbnails are stored in `~/MuGo`. The whole UI is served locally and needs no CDN or internet.
 - **Playlists.** Create, rename, reorder by drag and drop, or drag songs onto a playlist in the sidebar.
 - **Player.** Shuffle, repeat (all/one), queue, play next, likes, seek, volume, media keys and lock-screen controls.
 - **Now Playing view** with a blurred-art backdrop, a live audio visualizer and artwork that pulses on the beat.
-- **Ambient colors.** The app's glow follows the colors of the current song's thumbnail.
 - **💥 Aggressive shakes:** in the full-screen Now Playing view, toggle it (or press `X`) and the artwork moves with the music on springs. Kick drums give big punches, snares and hats give smaller hits, and the overall loudness adds a gentle sway, so it bounces and settles naturally instead of jittering.
 - **Hide from Home:** right-click a song or a playlist (in the sidebar or on Home) → *Hide from Home*. Songs stay in your Library (with an 👁 tag) and playlists stay in the sidebar, but they no longer appear on the Home page. *Show on Home* undoes it.
 - **Custom covers:** right-click a song → *Change cover image…*, or drop an image file onto any song. *Restore original cover* brings the YouTube art back.
@@ -70,9 +71,9 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
   - Set fade in/out, undo/redo, zoom (`Ctrl`+scroll) and preview the edit live before saving.
   - **Save as new song** renders it with ffmpeg into your library. The original is kept.
 
-| Playlist | Now playing | Studio |
+| YouTube | Now playing | Studio |
 |---|---|---|
-| ![](docs/playlist.png) | ![](docs/now-playing.png) | ![](docs/studio.png) |
+| ![](docs/site/img/yt.jpg) | ![](docs/site/img/np.jpg) | ![](docs/site/img/studio.jpg) |
 
 ## Run from source (macOS / Linux / developers)
 

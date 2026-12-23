@@ -23,16 +23,19 @@ const Recap = (() => {
     const p = featured(), d = await get(p);
     if (!d || d.minutes < 1 || !el.isConnected) return;
     const top = d.topSongs[0], s = top && S.byId[top.id];
-    el.innerHTML = `<div class="recap-banner ${/^\d{4}$/.test(p) ? 'yearly' : ''}" data-recap="${p}">
-      <div class="rb-art">${s ? artBase(s) : `<div class="noart">${icon('sparkles')}</div>`}</div>
-      <div class="rb-text"><small>${/^\d{4}$/.test(p) ? 'Your year in music is here' : 'Your monthly recap is ready'}</small>
-        <b>${name(p)}</b><span>${d.minutes.toLocaleString()} minutes · ${d.songs} songs${top ? ` · #1 ${esc(top.title)}` : ''}</span></div>
-      <button class="btn white">${icon('play')}<span>Watch</span></button></div>`;
+    const yearly = /^\d{4}$/.test(p);
+    el.className = 'tile on-dark'; el.hidden = false;
+    el.innerHTML = `<div class="wide" data-recap="${p}"><div class="txt">
+        <h2>${yearly ? `Your ${p} in music.` : `Your ${MONTHS[+p.slice(5) - 1]} in music.`}</h2>
+        <p>${d.minutes.toLocaleString()} minutes, ${d.songs} songs${top ? `, and ${esc(top.title)} at number one` : ''}.</p>
+        <button class="btn primary">${icon('play')}<span>Watch recap</span></button></div>
+      <div class="pile">${d.topSongs.slice(0, 3).map(t => `<div>${cover(t.id)}</div>`).join('')}</div></div>`;
+    window.adaptGlass?.();
     el.querySelector('[data-recap]').onclick = () => show(p);
   }
 
   /* ---------------- Recaps page ---------------- */
-  const viewHTML = arg => `<div class="hero"><div><h1>Recaps<span class="g">.</span></h1>
+  const viewHTML = arg => `<div class="hero"><div><h1>Recaps</h1>
       <p>Your listening, wrapped up every month, and the whole year every December.</p></div></div>
     <div class="recap-list" id="recapList"><div class="empty"><div class="mini-bar indet" style="width:160px;margin:0 auto"><div></div></div></div></div>`;
   async function afterRender(view, arg) {
@@ -70,7 +73,7 @@ const Recap = (() => {
       <p>${d.minutes.toLocaleString()} minutes, ${d.songs} songs and one #1. Tap to see it all.</p>${d.estimated ? '<small class="rs-est">Includes listening from before MuGo kept a full history, estimated from your play counts.</small>' : ''}<div class="rs-stack">${d.topSongs.slice(0, 3).map((t, i) => `<div style="--i:${i}">${cover(t.id)}</div>`).join('')}</div></div>`);
     out.push(`<div class="rs"><div class="rs-k">Time spent listening</div><h1 class="rs-big" data-count="${d.minutes}">0</h1><h2>minutes</h2>
       <p>That's ${(d.minutes / 60).toFixed(1)} hours of music across ${d.songs} song${d.songs === 1 ? '' : 's'}${d.plays ? ` and ${d.plays} plays` : ''}.</p></div>`);
-    if (top) out.push(`<div class="rs rs-top"><div class="rs-k">Your top song</div><div class="rs-cover">${cover(top.id)}<span class="rs-num">#1</span></div>
+    if (top) out.push(`<div class="rs rs-top"><div class="rs-k">Your number one song</div><div class="rs-cover">${cover(top.id)}</div>
       <h2>${esc(top.title)}</h2><p class="rs-sub">${esc(top.artist || '')}</p><div class="rs-pill">${Math.round(top.minutes)} minutes · ${top.plays} play${top.plays === 1 ? '' : 's'}</div></div>`);
     if (d.topSongs.length > 1) out.push(`<div class="rs"><div class="rs-k">Your top songs</div><h2>On repeat this ${yearly ? 'year' : 'month'}</h2><ol class="rs-list">${d.topSongs.slice(0, 5).map((t, i) => `
       <li style="--i:${i}"><span class="n">${i + 1}</span><div class="c">${cover(t.id)}</div><div><b>${esc(t.title)}</b><small>${esc(t.artist || '')}${t.artist ? ' · ' : ''}${Math.round(t.minutes)} min</small></div></li>`).join('')}</ol></div>`);
@@ -88,11 +91,11 @@ const Recap = (() => {
     out.push(`<div class="rs rs-pl"><div class="rs-k">Your Recap playlist</div><h2>Every song that made your ${yearly ? 'year' : 'month'}</h2>
       <div class="rs-grid">${d.topSongs.slice(0, 9).map((t, i) => `<div style="--i:${i}">${cover(t.id)}</div>`).join('')}</div>
       <p class="rs-sub">${Math.min(50, d.topSongs.length)} songs, in order of how much you played them.</p>
-      <button class="btn white" data-playlist>${icon('listPlus')}<span>Save as playlist</span></button></div>`);
+      <button class="btn primary" data-playlist>${icon('listPlus')}<span>Save as playlist</span></button></div>`);
     out.push(`<div class="rs rs-outro"><div class="rs-k">${label}</div><h2>That's a wrap</h2><div class="rs-sum">
       <div><small>Minutes</small><b>${d.minutes.toLocaleString()}</b></div><div><small>Top song</small><b>${esc(top ? top.title : '—')}</b></div>
       <div><small>Top artist</small><b>${esc(d.topArtists[0]?.name || '—')}</b></div><div><small>Personality</small><b>${pName}</b></div></div>
-      <button class="btn white" data-save>${icon('download')}<span>Save to share</span></button></div>`);
+      <button class="btn primary" data-save>${icon('download')}<span>Save to share</span></button></div>`);
     return out;
   }
   async function show(p) {
@@ -102,12 +105,12 @@ const Recap = (() => {
     const ss = slides(p, d);
     ov = document.createElement('div');
     ov.className = 'recap-ov';
-    ov.innerHTML = `<button class="icon-btn rv-close" title="Close (Esc)">${icon('close')}</button>
-      <button class="rv-arrow prev" aria-label="Previous">${icon('chevronRight')}</button>
+    ov.innerHTML = `<button class="round rv-close" data-glass="lens" title="Close (Esc)">${icon('close')}</button>
+      <button class="round rv-arrow prev" data-glass="lens" aria-label="Previous">${icon('chevronRight')}</button>
       <div class="rv-card"><div class="rv-bars">${ss.map(() => '<span><i></i></span>').join('')}</div>
-        <div class="rv-stage">${ss.map((h, i) => `<section class="rv-slide" data-i="${i}" data-t="${i % 6}"><div class="rv-shapes"><i></i><i></i><i></i></div>${h}</section>`).join('')}</div>
+        <div class="rv-stage">${ss.map((h, i) => `<section class="rv-slide" data-i="${i}" data-t="${i % 6}">${h}</section>`).join('')}</div>
         <button class="rv-nav prev" aria-label="Previous"></button><button class="rv-nav next" aria-label="Next"></button></div>
-      <button class="rv-arrow next" aria-label="Next">${icon('chevronRight')}</button>`;
+      <button class="round rv-arrow next" data-glass="lens" aria-label="Next">${icon('chevronRight')}</button>`;
     document.body.appendChild(ov);
     let i = -1;
     const go = n => {
@@ -147,18 +150,16 @@ const Recap = (() => {
   async function saveImage(p, d) {
     const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920;
     const x = cv.getContext('2d');
-    const g = x.createLinearGradient(0, 0, 1080, 1920); g.addColorStop(0, '#2e1065'); g.addColorStop(.55, '#be185d'); g.addColorStop(1, '#ea580c');
-    x.fillStyle = g; x.fillRect(0, 0, 1080, 1920);
-    x.globalAlpha = .25; for (let k = 0; k < 6; k++) { x.beginPath(); x.arc(200 + k * 160, 300 + (k % 2) * 900, 300, 0, 7); x.fillStyle = k % 2 ? '#fb923c' : '#a78bfa'; x.fill(); } x.globalAlpha = 1;
+    x.fillStyle = '#17251d'; x.fillRect(0, 0, 1080, 1920);
     const top = d.topSongs[0], s = top && S.byId[top.id];
     if (s && s.thumb) { const img = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = thumb(s); });
-      if (img) { const side = Math.min(img.naturalWidth, img.naturalHeight); x.save(); x.beginPath(); x.roundRect(240, 330, 600, 600, 40); x.clip();
+      if (img) { const side = Math.min(img.naturalWidth, img.naturalHeight); x.save(); x.beginPath(); x.roundRect(240, 330, 600, 600, 16); x.clip();
         x.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 240, 330, 600, 600); x.restore(); } }
     x.fillStyle = '#fff'; x.textAlign = 'center';
-    x.font = '800 44px system-ui'; x.fillText('MuGo · ' + (/^\d{4}$/.test(p) ? p : MONTHS[+p.slice(5) - 1] + ' ' + p.slice(0, 4)) + ' Recap', 540, 210);
-    x.font = '900 70px system-ui'; x.fillText((top ? top.title : 'My music').slice(0, 26), 540, 1040);
-    x.font = '600 40px system-ui'; x.globalAlpha = .8; x.fillText('my #1 song', 540, 1100); x.globalAlpha = 1;
-    const stat = (label, val, y) => { x.font = '600 38px system-ui'; x.globalAlpha = .75; x.fillText(label, 540, y); x.globalAlpha = 1; x.font = '900 76px system-ui'; x.fillText(val, 540, y + 82); };
+    x.font = '600 44px \"Inter MuGo\", system-ui'; x.fillText('MuGo · ' + (/^\d{4}$/.test(p) ? p : MONTHS[+p.slice(5) - 1] + ' ' + p.slice(0, 4)) + ' Recap', 540, 210);
+    x.font = '600 70px \"Inter MuGo\", system-ui'; x.fillText((top ? top.title : 'My music').slice(0, 26), 540, 1040);
+    x.font = '400 40px "Inter MuGo", system-ui'; x.globalAlpha = .8; x.fillText('my #1 song', 540, 1100); x.globalAlpha = 1;
+    const stat = (label, val, y) => { x.font = '400 38px "Inter MuGo", system-ui'; x.globalAlpha = .75; x.fillText(label, 540, y); x.globalAlpha = 1; x.font = '600 76px \"Inter MuGo\", system-ui'; x.fillText(val, 540, y + 82); };
     stat('minutes listened', d.minutes.toLocaleString(), 1230);
     stat('top artist', (d.topArtists[0]?.name || '—').slice(0, 24), 1420);
     stat('listening style', persona(d.hours)[0], 1610);

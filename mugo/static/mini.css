@@ -1,39 +1,31 @@
-/* MuGo mini player */
-:root { --dyn: 255, 112, 84; color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+/* MuGo mini player: a slab of glass over the artwork */
+:root { color-scheme: dark; font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
+@font-face { font-family: "Inter MuGo"; font-weight: 100 900; src: url(fonts/inter-latin-opsz-normal.woff2) format("woff2"); }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #141120; color: #f5f3ff; overflow: hidden; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; background: #17251d; color: #f2f6f1; overflow: hidden; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .ic { width: 18px; height: 18px; display: block; }
-.mini { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 10px 0 12px; overflow: hidden;
-  background: linear-gradient(120deg, rgba(var(--dyn), .28), rgba(20, 17, 32, .9) 55%); transition: background 1s; }
-.mini-bg { position: absolute; inset: -20px; z-index: 0; pointer-events: none; }
-.mini-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(28px) saturate(160%) brightness(.35); opacity: .9; }
-.mini-bg img:not([src]) { display: none; }
+.mini { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 10px 0 12px; overflow: hidden; }
+.mini-bg { position: absolute; inset: -20px; pointer-events: none; }
+.mini-bg img { width: 100%; height: 100%; object-fit: cover; filter: blur(26px) saturate(140%) brightness(.42); } .mini-bg img:not([src]) { display: none; }
 .mini > *:not(.mini-bg) { position: relative; z-index: 1; }
-.mini-art { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; flex: none; background: rgba(255,255,255,.08); box-shadow: 0 8px 22px -8px rgba(0,0,0,.8); transition: transform .25s; }
-.mini-art:hover { transform: scale(1.05); }
+.mini-art { width: 64px; height: 64px; border-radius: 8px; overflow: hidden; flex: none; background: rgba(225,245,232,.1); box-shadow: 3px 5px 30px rgba(0,0,0,.22); transition: transform .3s cubic-bezier(.32,.72,0,1); }
+.mini-art:active, .mini-ctrl button:active { transform: scale(.95); }
 .mini-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mini-art .ph { display: none; width: 100%; height: 100%; place-items: center; color: rgba(255,255,255,.4); }
+.mini-art .ph { display: none; width: 100%; height: 100%; place-items: center; color: rgba(225,245,232,.45); }
 .mini-art.noimg img { display: none; } .mini-art.noimg .ph { display: grid; }
 .mini-meta { flex: 1; min-width: 0; }
-.mini-title { font-weight: 750; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-artist { color: rgba(255,255,255,.6); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-progress { height: 4px; border-radius: 4px; background: rgba(255,255,255,.15); margin-top: 8px; cursor: pointer; }
-.mini-progress:hover { height: 6px; margin-top: 7px; }
-.mini-fill { height: 100%; width: 0; border-radius: 4px; background: rgb(var(--dyn)); transition: width .5s linear; }
-.mini-times { display: flex; justify-content: space-between; font-size: 10px; color: rgba(255,255,255,.45); margin-top: 3px; font-variant-numeric: tabular-nums; }
+.mini-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-artist { color: rgba(255,255,255,.74); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-progress { height: 14px; margin-top: 3px; cursor: pointer; display: flex; align-items: center; background: linear-gradient(rgba(255,255,255,.24), rgba(255,255,255,.24)) center / 100% 4px no-repeat; }
+.mini-fill { height: 4px; width: 0; border-radius: 4px; background: #fff; transition: width .5s linear; }
+.mini-times { display: flex; justify-content: space-between; font-size: 11px; color: rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
 .mini-ctrl { display: flex; align-items: center; gap: 2px; }
-.mini-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.8); transition: background .2s, transform .15s; }
-.mini-ctrl button:hover { background: rgba(255,255,255,.1); color: #fff; }
-.mini-ctrl button:active { transform: scale(.9); }
-.mini-ctrl .mini-play { width: 42px; height: 42px; background: #fff; color: #0b0912; }
-.mini-ctrl .mini-play:hover { background: #fff; transform: scale(1.06); }
-.mini-side { display: flex; flex-direction: column; gap: 0; margin-left: 2px; }
-.mini-side button { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: rgba(255,255,255,.5); }
-.mini-side button:hover { background: rgba(255,255,255,.1); color: #fff; }
+.mini-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .2s, transform .3s cubic-bezier(.32,.72,0,1); }
+.mini-ctrl button:hover, .mini-side button:hover { background: rgba(255,255,255,.14); }
+.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: #ffb01f; color: #16211b; }
+.mini-side { display: flex; flex-direction: column; }
+.mini-side button { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: rgba(255,255,255,.7); }
 .mini-side .ic { width: 14px; height: 14px; }
-.mini-like.on { color: rgb(var(--dyn)); }
-.mini.empty .mini-ctrl, .mini.empty .mini-progress, .mini.empty .mini-times, .mini.empty .mini-like { opacity: .35; pointer-events: none; }
-/* a soft pulse on the cover while playing */
-.mini:not(.paused) .mini-art { animation: miniPulse 2.4s ease-in-out infinite; }
-@keyframes miniPulse { 50% { box-shadow: 0 8px 26px -6px rgba(var(--dyn), .9); } }
+.mini-like.on { color: #ffb01f; }
+.mini.empty .mini-ctrl, .mini.empty .mini-progress, .mini.empty .mini-times, .mini.empty .mini-like { opacity: .4; pointer-events: none; }

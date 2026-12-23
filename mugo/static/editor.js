@@ -7,7 +7,7 @@
    ===================================================================== */
 const Studio = (() => {
   const EPS = 1e-3;
-  const COLORS = { cut: '251,113,133', slow: '96,165,250', fast: '251,191,36', d8: '192,132,252', part: '45,212,191' };
+  const COLORS = { cut: '214,69,65', slow: '47,125,170', fast: '214,130,0', d8: '122,90,190', part: '20,140,115' };
   let st = null;          // editor state for the mounted song
   let root = null;        // view element
   const pa = new Audio(); // preview audio
@@ -216,11 +216,11 @@ const Studio = (() => {
   function renderPicker() {
     const all = families();
     root.innerHTML = `
-      <div class="hero"><div><h1>Studio<span class="g">.</span></h1>
+      <div class="hero"><div><h1>Studio</h1>
         <p>Pick a song to edit. Each original is listed with all the versions you've made of it.</p></div>
         <div class="stats"><div class="stat"><b>${all.length}</b><span>songs</span></div><div class="stat"><b>${all.reduce((a, f) => a + f.versions.length, 0)}</b><span>edited versions</span></div></div></div>
       ${all.length ? `<div class="pick-bar">
-          <div class="search pick-search">${icon('search')}<input data-p="q" placeholder="Search songs and versions" value="${esc(pick.q)}" spellcheck="false"></div>
+          <div class="search">${icon('search')}<input data-p="q" placeholder="Search songs and versions" value="${esc(pick.q)}" spellcheck="false"></div>
           <div class="seg-toggle" data-p="filter"><button data-v="all">All</button><button data-v="edited">Has versions</button><button data-v="originals">Originals only</button></div>
           <div class="seg-toggle" data-p="sort"><button data-v="recent">Recent</button><button data-v="az">A–Z</button><button data-v="versions">Most versions</button><button data-v="played">Most played</button></div>
         </div>
@@ -242,7 +242,7 @@ const Studio = (() => {
             <div class="fam-text"><div class="fam-title">${esc(r.title)}${r.source === 'edit' ? '<span class="tag edit">EDIT</span>' : ''}</div>
               <div class="s-sub">${esc(r.artist || 'Unknown artist')} · ${fmt(r.duration)}${f.versions.length ? ` · ${f.versions.length} version${f.versions.length === 1 ? '' : 's'}` : ''}</div></div>
             <button class="icon-btn" data-play="${r.id}" title="Play">${icon('play')}</button>
-            <button class="btn primary" data-open="${r.id}">${icon('scissors')}<span>Edit</span></button>
+            <button class="btn" data-open="${r.id}">${icon('scissors')}<span>Edit</span></button>
           </div>
           ${vs.length ? `<div class="fam-versions">${vs.map(v => `
             <div class="ver" data-open="${v.id}">
@@ -279,7 +279,7 @@ const Studio = (() => {
     <div class="studio">
       <div class="st-top">
         ${s.thumb ? `<img src="${thumb(s)}" alt="">` : `<div class="noart">${icon('music')}</div>`}
-        <div class="grow"><div class="ch-kicker">Studio</div><div class="st-title">${esc(s.title)}</div><div class="st-sub">${esc(s.artist || '')} · ${fmt(st.dur)}${editOf(s) ? ` · version of ${esc(editOf(s).title)}` : ''}</div>
+        <div class="grow"><div class="st-title">${esc(s.title)}</div><div class="st-sub">${esc(s.artist || '')} · ${fmt(st.dur)}${editOf(s) ? ` · version of ${esc(editOf(s).title)}` : ''}</div>
           ${versionChips(s)}</div>
         <button class="btn" data-s="coverEdit" title="Edit this song's cover art">${icon('palette')}<span>Cover</span></button>
         <a class="btn" href="#/editor">${icon('music')}<span>Change song</span></a>
@@ -287,8 +287,8 @@ const Studio = (() => {
 
       <div class="panel">
         <div class="st-tools" style="margin:0 0 12px">
-          <button class="play-btn grad" data-s="preview" title="Quick preview (Space)">${icon('play')}</button>
-          <div><div style="font-weight:800;font-size:18px;font-variant-numeric:tabular-nums" data-s="clock">0:00.0</div><div class="sel-label" data-s="clockLbl">quick preview · playhead</div></div>
+          <button class="play-btn" data-s="preview" title="Quick preview (Space)">${icon('play')}</button>
+          <div><div style="font-weight:600;font-size:17px;line-height:1.2;font-variant-numeric:tabular-nums" data-s="clock">0:00.0</div><div class="sel-label" data-s="clockLbl">quick preview · playhead</div></div>
           <button class="btn" data-s="hifi" title="Render the edit with the real studio engine and play it">${icon('sparkles')}<span>Hi-Fi preview</span></button>
           <div style="flex:1"></div>
           <button class="icon-btn" data-s="undo" title="Undo (Ctrl+Z)">${icon('undo')}</button>
@@ -329,14 +329,14 @@ const Studio = (() => {
           </div>
           <span class="sep"></span>
           <div class="speed-box">${icon('turtle')}<input type="range" min="0.5" max="1.5" step="0.05" value="0.8" data-s="speed"><input class="speed-num" data-s="speedVal" value="0.80" inputmode="decimal" spellcheck="false" title="Type any speed from 0.25 to 3, e.g. 0.83, 83% or 1.07. Enter applies, ↑/↓ nudge"><span class="speed-x">×</span>
-            <button class="btn primary" data-s="applySpeed" style="height:30px;padding:0 14px"><span data-s="speedLbl">Apply</span></button></div>
+            <button class="btn primary" data-s="applySpeed" style="height:30px"><span data-s="speedLbl">Apply</span></button></div>
         </div>
       </div>
 
 
       ${fxPanelHTML()}
       <div class="panel sp-panel" data-s="spPanel">
-        <div class="sp-head"><div><h4 style="margin:0">3D / 8D audio 🎧</h4><small>Put on headphones. The music moves around you inside a virtual room</small></div>
+        <div class="sp-head"><div><h4 style="margin:0">3D and 8D audio</h4><small>Put on headphones. The music moves around you inside a virtual room</small></div>
           <div class="seg-toggle" data-s="eightD"><button data-v="off">Off</button><button data-v="all">Whole song</button><button data-v="parts">Marked parts</button></div></div>
         <div class="sp-body">
           <div class="sp-controls">
@@ -540,6 +540,7 @@ const Studio = (() => {
     const { w, h } = canvasSize(); const dpr = devicePixelRatio || 1;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), dim = css.getPropertyValue('--wave').trim();
     const X = t => t / st.dur * w;
     // segment backgrounds
     for (const s of st.segs) {
@@ -553,16 +554,16 @@ const Studio = (() => {
         x.restore();
       }
       x.fillStyle = `rgba(${c},.9)`; x.fillRect(X(s.start), 0, X(s.end) - X(s.start), 3);
-      if (!s.cut) { x.font = '700 11px system-ui'; x.fillText(spd(s.speed), X(s.start) + 6, 17); }
+      if (!s.cut) { x.font = '600 11px system-ui'; x.fillText(spd(s.speed), X(s.start) + 6, 17); }
     }
     // reversed / muted / repeated parts
     for (const s of st.segs) {
       if (s.cut || !(s.rev || s.mute || (s.rep || 1) > 1)) continue;
       const a = X(s.start), wd = X(s.end) - a;
-      if (s.mute) { x.fillStyle = 'rgba(10,8,16,.55)'; x.fillRect(a, 0, wd, h); }
+      if (s.mute) { x.fillStyle = 'rgba(120,135,126,.4)'; x.fillRect(a, 0, wd, h); }
       x.fillStyle = `rgba(${COLORS.part},.95)`; x.fillRect(a, 3, wd, 3);
       const tags = [s.rev ? '⟲ reversed' : '', s.mute ? 'muted' : '', (s.rep || 1) > 1 ? `×${s.rep}` : ''].filter(Boolean).join(' · ');
-      if (wd > 30) { x.font = '800 11px system-ui'; x.fillStyle = `rgba(${COLORS.part},1)`; x.fillText(tags, a + 6, 32); }
+      if (wd > 30) { x.font = '600 11px system-ui'; x.fillStyle = `rgba(${COLORS.part},1)`; x.fillText(tags, a + 6, 32); }
     }
     // 8D parts: purple band along the bottom with a label
     for (const s of st.segs) {
@@ -570,12 +571,10 @@ const Studio = (() => {
       const a = X(s.start), wd = X(s.end) - a;
       x.fillStyle = `rgba(${COLORS.d8},${st.eightD === 'all' || st.eightD === 'parts' ? .12 : .05})`; x.fillRect(a, 0, wd, h);
       x.fillStyle = `rgba(${COLORS.d8},.95)`; x.fillRect(a, h - 4, wd, 4);
-      if (wd > 30 && (s.d8 || s === st.segs.find(z => !z.cut))) { x.font = '800 11px system-ui'; x.fillText('8D', a + 6, h - 10); }
+      if (wd > 30 && (s.d8 || s === st.segs.find(z => !z.cut))) { x.font = '600 11px system-ui'; x.fillText('8D', a + 6, h - 10); }
     }
     // waveform
     const bw = 3, gap = 1, n = Math.floor(w / (bw + gap)), P = st.peaks, mid = h / 2;
-    const g = x.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, '#c4b5fd'); g.addColorStop(.5, '#f9a8d4'); g.addColorStop(1, '#fdba74');
     let si = 0;
     for (let i = 0; i < n; i++) {
       const a = Math.floor(i / n * P.length), b = Math.max(a + 1, Math.floor((i + 1) / n * P.length));
@@ -584,21 +583,21 @@ const Studio = (() => {
       while (si < st.segs.length - 1 && t >= st.segs[si].end) si++;
       const seg = st.segs[si];
       const bh = Math.max(2, m * (h - 30));
-      x.fillStyle = seg.cut ? `rgba(${COLORS.cut},.35)` : t < st.playhead ? g : 'rgba(255,255,255,.55)';
+      x.fillStyle = seg.cut ? `rgba(${COLORS.cut},.35)` : t < st.playhead ? '#ffb01f' : dim;
       x.fillRect(i * (bw + gap), mid - bh / 2, bw, bh);
     }
     // selection
     if (st.sel && st.sel.b - st.sel.a > 0.001) {
       const a = X(st.sel.a), b = X(st.sel.b);
-      x.fillStyle = 'rgba(255,255,255,.11)'; x.fillRect(a, 0, b - a, h);
-      x.fillStyle = '#fff'; x.fillRect(a - 1, 0, 2, h); x.fillRect(b - 1, 0, 2, h);
+      x.fillStyle = 'rgba(255,176,31,.2)'; x.fillRect(a, 0, b - a, h);
+      x.fillStyle = ink; x.fillRect(a - 1, 0, 2, h); x.fillRect(b - 1, 0, 2, h);
       for (const px of [a, b]) { x.beginPath(); x.roundRect ? x.roundRect(px - 5, mid - 14, 10, 28, 5) : x.rect(px - 5, mid - 14, 10, 28); x.fill(); }
     }
     // hover line
-    if (st.hover != null) { x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(X(st.hover), 0, 1, h); }
+    if (st.hover != null) { x.fillStyle = dim; x.fillRect(X(st.hover), 0, 1, h); }
     // playhead
     const px = X(st.playhead);
-    x.shadowColor = 'rgba(255,255,255,.6)'; x.shadowBlur = 8; x.fillStyle = '#fff'; x.fillRect(px - 1, 0, 2, h); x.shadowBlur = 0;
+    x.fillStyle = ink; x.fillRect(px - 1, 0, 2, h);
     x.beginPath(); x.moveTo(px - 6, 0); x.lineTo(px + 6, 0); x.lineTo(px, 8); x.fill();
     q('clock').textContent = fmtMs(st.playhead);
   }

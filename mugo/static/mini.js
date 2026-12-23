@@ -30,7 +30,7 @@ const MiniPlayer = (() => {
         </div>
       </div>`;
     const $ = s => doc.querySelector(s);
-    let cur = null, last = '', playing = null, liked = null, busy = false;
+    let cur = null, playing = null, liked = null, busy = false;
     function render(s) {
       $('#mini').classList.toggle('empty', !s);
       if (!s) { $('.mini-title').textContent = 'Nothing playing'; $('.mini-artist').textContent = 'Pick a song in MuGo'; return; }
@@ -41,7 +41,6 @@ const MiniPlayer = (() => {
         for (const img of doc.querySelectorAll('.mini-art img, .mini-bg img')) { if (s.thumb) img.src = s.thumb; else img.removeAttribute('src'); }
         $('.mini-art').classList.toggle('noimg', !s.thumb);
       }
-      if (s.dyn && s.dyn !== last) { last = s.dyn; doc.documentElement.style.setProperty('--dyn', s.dyn); }
       if (s.playing !== playing) { playing = s.playing; $('.mini-play').innerHTML = icon(s.playing ? 'pause' : 'play'); $('#mini').classList.toggle('paused', !s.playing); }
       if (s.liked !== liked) { liked = s.liked; $('.mini-like').innerHTML = icon(s.liked ? 'heartFill' : 'heart'); $('.mini-like').classList.toggle('on', !!s.liked); }
       $('.mini-fill').style.width = (s.d ? Math.min(100, s.t / s.d * 100) : 0) + '%';

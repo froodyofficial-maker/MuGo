@@ -211,7 +211,7 @@ function viewSongs() {
   lists.songs = songs.map(s => s.id);
   const total = songs.reduce((a, s) => a + (s.duration || 0), 0);
   if (!S.songs.length) return emptyState();
-  return `<div class="hero"><h1>Your music<span class="g">.</span></h1><p>${songs.length} songs · ${Math.round(total / 60)} min · all offline</p></div>
+  return `<div class="hero"><h1>Your music</h1><p>${songs.length} songs · ${Math.round(total / 60)} min · all offline</p></div>
     <div class="searchbar">${icon('search')}<input id="q" placeholder="Search your music" value="${esc(S.q)}"></div>
     <div class="actions"><button class="pill grad" data-act="playall">${icon('play')}Play all</button><button class="pill" data-act="shuffleall">${icon('shuffle')}Shuffle</button></div>
     <div class="list">${songs.map((s, i) => songRow(s, i, 'songs')).join('')}</div>`;
@@ -233,7 +233,7 @@ function viewPlaylists() {
       <div class="mosaic">${ids.slice(0, 4).map(id => art(S.byId[id])).join('') || art(null)}</div><b>${esc(p.name)}</b><small>${ids.length} songs</small></button>`; }).join('')}</div>`;
 }
 function emptyState() {
-  return `<div class="empty"><div class="logo"><img src="icon.svg" alt=""></div><h1>MuGo<span class="g">.</span></h1>
+  return `<div class="empty"><div class="logo"><img src="icon.svg" alt=""></div><h1>MuGo</h1>
     <p>${S.pc ? 'Paired with your PC. Sync to copy your songs onto this phone.' : 'Get all the music from MuGo on your PC onto this phone, and play it anywhere, even with no internet.'}</p>
     ${S.pc ? `<button class="pill grad big" data-act="sync">${icon('sync')}Sync now</button>` : `<button class="pill grad big" data-act="settings">${icon('wifi')}Connect to your PC</button>`}</div>`;
 }
@@ -264,13 +264,13 @@ function viewSettings() {
 }
 function bar() {
   const s = cur(); if (!s) return '';
-  return `<div class="mini" data-act="np"><div class="mprog" data-prog></div>${art(s)}<div class="rt"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></div>
+  return `<div class="mini" data-act="np" data-glass="bar"><div class="mprog" data-prog></div>${art(s)}<div class="rt"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></div>
     <button class="ib" data-act="toggle">${icon(audio.paused ? 'play' : 'pause')}</button><button class="ib" data-act="next">${icon('next')}</button></div>`;
 }
 function npView() {
   const s = cur(); if (!s) return '';
   return `<div class="np"><div class="npbg" data-art="${esc(s.id)}"></div><div class="npin">
-    <button class="ib close" data-act="npclose">${icon('down')}</button>
+    <button class="ib close" data-act="npclose" data-glass="lens">${icon('down')}</button>
     ${art(s, 'big')}
     <div class="npt"><b>${esc(s.title)}</b><small>${esc(s.artist || 'Unknown artist')}</small></div>
     <input type="range" id="npSeek" min="0" max="1000" value="${audio.duration ? audio.currentTime / audio.duration * 1000 : 0}">
@@ -294,7 +294,7 @@ function render(light) {
       <button class="syncbtn ${S.syncing ? 'spin' : ''} ${S.online ? 'ok' : ''}" data-act="sync" title="Sync with your PC">${icon('sync')}</button></header>
     <div id="sb">${syncBanner()}</div><main>${body}</main>
     <div id="bar">${bar()}</div>
-    <nav>${[['songs', 'music', 'Songs'], ['playlists', 'list', 'Playlists'], ['settings', 'wifi', 'Sync']].map(([k, ic, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>
+    <nav data-glass="bar">${[['songs', 'music', 'Songs'], ['playlists', 'list', 'Playlists'], ['settings', 'wifi', 'Sync']].map(([k, ic, l]) => `<button class="${S.tab === k ? 'on' : ''}" data-tab="${k}">${icon(ic)}<span>${l}</span></button>`).join('')}</nav>
     <div id="npw">${P.full ? npView() : ''}</div>`;
   const q = $('#q'); if (q) q.oninput = () => { S.q = q.value; const pos = q.selectionStart; render(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); };
   if (S.tab === 'settings') settingsExtras();

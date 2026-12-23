@@ -5,6 +5,9 @@ here="$(cd "$(dirname "$0")" && pwd)"; root="$here/../.."
 cd "$here"
 rm -rf www android && mkdir -p www
 cp -r "$root/mugo/static/m/." www/
+# shared with the desktop page
+cp "$root/mugo/static/glass.js" www/
+mkdir -p www/fonts && cp "$root"/mugo/static/fonts/{inter-latin-opsz-normal.woff2,inter-latin-ext-opsz-normal.woff2,Inter-LICENSE.txt} www/fonts/
 npm install --no-audit --no-fund --silent
 npx cap add android
 # launcher icons (plain square PNGs; drop the adaptive-icon XML that would show the default icon)
