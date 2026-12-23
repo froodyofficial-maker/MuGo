@@ -6,7 +6,7 @@ cd "$here"
 rm -rf www android && mkdir -p www
 cp -r "$root/mugo/static/m/." www/
 # shared with the desktop page
-cp "$root/mugo/static/glass.js" www/
+cp "$root"/mugo/static/{glass,effects,spatial}.js www/
 mkdir -p www/fonts && cp "$root"/mugo/static/fonts/{inter-latin-opsz-normal.woff2,inter-latin-ext-opsz-normal.woff2,Inter-LICENSE.txt} www/fonts/
 npm install --no-audit --no-fund --silent
 npx cap add android
@@ -17,6 +17,19 @@ done
 rm -rf android/app/src/main/res/mipmap-anydpi-v26
 # talk to MuGo on the PC over the home network (plain http on the LAN)
 sed -i 's/<application/<application android:usesCleartextTraffic="true"/' android/app/src/main/AndroidManifest.xml
+# YouTube search + downloads (yt-dlp) and saving edits (Android's AAC encoder)
+cp native/*.java android/app/src/main/java/app/mugo/music/
+sed -i 's/minSdkVersion = 23/minSdkVersion = 24/' android/variables.gradle
+cat >> android/app/build.gradle <<GRADLE
+
+android {
+    defaultConfig { ndk { abiFilters ${ABIS:-"'arm64-v8a', 'armeabi-v7a'"} } }
+    packagingOptions { jniLibs { useLegacyPackaging true } }   // yt-dlp's Python is started from the installed files
+}
+dependencies {
+    implementation "io.github.junkfood02.youtubedl-android:library:0.18.1"
+}
+GRADLE
 # version from CI
 sed -i "s/versionCode [0-9]*/versionCode ${VERSION_CODE:-1}/; s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME:-1.0}\"/" android/app/build.gradle
 # one fixed signing key, so a new APK installs over the old one (keeps your synced songs)

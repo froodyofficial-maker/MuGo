@@ -1882,7 +1882,7 @@ def phone_app():
 
 @app.get("/m/<path:p>")
 def phone_app_files(p):
-    if p == "glass.js" or p.startswith("fonts/"):      # shared with the desktop page
+    if p in ("glass.js", "effects.js", "spatial.js") or p.startswith("fonts/"):      # shared with the desktop page
         return send_from_directory(STATIC_DIR, p)
     return send_from_directory(STATIC_DIR / "m", p)
 

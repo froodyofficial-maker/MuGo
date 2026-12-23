@@ -81,7 +81,7 @@ const Effects = (() => {
     st.drv = stage(); { const pre = G(), sh = shaper(1), post = G(); st.drv.feed.connect(pre).connect(sh).connect(post).connect(st.drv.wet); st.drv.pre = pre; st.drv.post = post; }
     // bitcrush (worklet, loads asynchronously)
     st.cr = stage();
-    (async () => {
+    const crushReady = (async () => {
       try {
         if (!workletReady.has(ctx)) workletReady.set(ctx, ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([CRUSH], { type: 'text/javascript' }))));
         await workletReady.get(ctx);
@@ -155,7 +155,7 @@ const Effects = (() => {
     post.input.connect(comp).connect(compMk).connect(level).connect(vol).connect(post.output);
 
     const g = {
-      pre, post, fx: fresh(),
+      pre, post, fx: fresh(), ready: crushReady,   // wait for it before an offline render
       update(fx) {
         g.fx = fx;
         const a = (stg, wet, dry = 1 - wet) => {

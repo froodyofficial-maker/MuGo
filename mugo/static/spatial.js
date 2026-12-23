@@ -372,5 +372,5 @@ const Spatial = (() => {
     x.fillText('FRONT', cx, 12); x.fillText('BACK', cx, H - 5);
   }
 
-  return { ROOMS, DEFAULTS, position, build, place, renderOffline, encodeWav, makeMatcher, drawRadar, get latency() { return LATENCY; } };
+  return { ROOMS, DEFAULTS, position, build, place, renderOffline, loudness: kRms, limit, CEIL, encodeWav, makeMatcher, drawRadar, get latency() { return LATENCY; } };
 })();
