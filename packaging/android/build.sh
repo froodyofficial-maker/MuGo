@@ -35,6 +35,13 @@ sed -i "s/versionCode [0-9]*/versionCode ${VERSION_CODE:-1}/; s/versionName \"[^
 # one fixed signing key, so a new APK installs over the old one (keeps your synced songs)
 mkdir -p ~/.android && cp debug.keystore ~/.android/debug.keystore
 cd android
-for i in 1 2 3; do ./gradlew --no-daemon -q assembleDebug && break; [ $i = 3 ] && exit 1; echo "retrying ($i)"; sleep 30; done
+# Maven Central turns busy build machines away (HTTP 429): use Google's official mirror of it
+cat > mirror.gradle <<'GRADLE'
+def M = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def swap = { h -> h.all { r -> if (r instanceof MavenArtifactRepository && r.url.toString().contains('repo.maven.apache.org')) r.url = M } }
+beforeSettings { s -> swap(s.pluginManagement.repositories) }
+allprojects { buildscript { swap(repositories) }; swap(repositories) }
+GRADLE
+for i in 1 2 3; do ./gradlew --no-daemon -q -I mirror.gradle assembleDebug && break; [ $i = 3 ] && exit 1; echo "retrying ($i)"; sleep 30; done
 mkdir -p "$root/dist" && cp app/build/outputs/apk/debug/app-debug.apk "$root/dist/MuGo-Android.apk"
 ls -la "$root/dist/MuGo-Android.apk"

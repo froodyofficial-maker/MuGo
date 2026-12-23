@@ -34,6 +34,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('packaging/android/build.sh', 'packaging/android/package.json') }}
+          restore-keys: gradle-
       - name: Build MuGo-Android.apk
         env:
           VERSION_CODE: ${{ github.run_number }}
@@ -43,7 +50,7 @@ jobs:
         with:
           name: MuGo-android
           path: dist/MuGo-Android.apk
-      # attached to this version's release right away; the Windows job marks the release "latest" when it finishes
+      # the release becomes "latest" in the last job, once the exe and the apk are both there
       - name: Attach to release
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -213,7 +220,7 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           name: MuGo ${{ env.RELEASE_TAG }}
-          make_latest: true
+          make_latest: "false"
           files: |
             dist/MuGo-Setup.exe
             dist/MuGo-portable-win64.zip
@@ -228,3 +235,15 @@ jobs:
 
             ### Android
             **[⬇ MuGo-Android.apk](https://github.com/${{ github.repository }}/releases/latest/download/MuGo-Android.apk)**: install it on your phone (allow "install unknown apps"), then on the PC open MuGo → Settings → Phone sync, and type the address and pairing code into the app. Your songs copy over Wi-Fi and play offline.
+
+  latest:
+    needs: [windows, android]
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Point the download links at this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" -q .id)
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f make_latest=true -q '.tag_name + ": " + ([.assets[].name] | join(", "))'

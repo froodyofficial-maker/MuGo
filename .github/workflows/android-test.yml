@@ -16,6 +16,13 @@ jobs:
         with: { node-version: "22" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('packaging/android/build.sh', 'packaging/android/package.json') }}
+          restore-keys: gradle-
       - name: Build for the emulator
         env: { ABIS: "'x86_64'" }
         run: bash packaging/android/build.sh
