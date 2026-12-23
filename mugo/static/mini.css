@@ -1,8 +1,8 @@
 /* MuGo mini player: the cover fills the window, a slab of real glass lies on it (glass.js bends the cover at its edges) */
 @font-face { font-family: "Inter MuGo"; font-weight: 100 900; src: url(fonts/inter-latin-opsz-normal.woff2) format("woff2"); }
-:root { color-scheme: dark; --ac: #e2352b; --on-ac: #fff; --ease: cubic-bezier(.32,.72,0,1); font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
+:root { color-scheme: dark; --ac: #7ce8dc; --on-ac: #08233a; --ease: cubic-bezier(.32,.72,0,1); font-family: "Inter MuGo", "Inter", system-ui, sans-serif; letter-spacing: -.012em; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: #120d0c; color: #fff; overflow: hidden; user-select: none; -webkit-user-select: none; }
+html, body { margin: 0; height: 100%; background: #0c1a33; color: #fff; overflow: hidden; user-select: none; -webkit-user-select: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .ic { width: 18px; height: 18px; display: block; }
 .mini { position: relative; display: flex; align-items: center; gap: 12px; height: 100vh; padding: 0 14px 0 15px; overflow: hidden; }
@@ -10,7 +10,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .mini-bg img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; filter: saturate(1.25); transition: object-position .6s linear; }
 .mini-bg img:not([src]) { display: none; }
 .mini-slab { position: absolute !important; z-index: 0 !important; inset: 7px; border-radius: 18px; pointer-events: none; }
-.mini-slab[data-glass] { background: rgba(14, 10, 10, .42); box-shadow: 0 0 0 .5px rgba(255,255,255,.16), 0 6px 18px rgba(0,0,0,.35); backdrop-filter: blur(14px) saturate(150%); }
+.mini-slab[data-glass] { background: rgba(8, 16, 34, .4); box-shadow: 0 0 0 .5px rgba(255,255,255,.16), 0 6px 18px rgba(0,0,0,.35); backdrop-filter: blur(14px) saturate(150%); }
 .mini > *:not(.mini-bg) { position: relative; z-index: 1; }
 .mini-art { width: 62px; height: 62px; border-radius: 11px; overflow: hidden; flex: none; background: rgba(255,255,255,.12); box-shadow: 0 4px 16px rgba(0,0,0,.4); transition: transform .3s var(--ease); }
 .mini-art:active, .mini-ctrl button:active, .mini-side button:active { transform: scale(.93); }
@@ -27,13 +27,13 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .mini-ctrl { display: flex; align-items: center; gap: 1px; }
 .mini-ctrl button { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; transition: background .2s, transform .3s var(--ease); }
 .mini-ctrl button:hover, .mini-side button:hover { background: rgba(255,255,255,.18); }
-.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: rgba(255,255,255,.94); color: #140b0b; }
+.mini-ctrl .mini-play, .mini-ctrl .mini-play:hover { width: 42px; height: 42px; background: rgba(255,255,255,.94); color: #0c1a33; }
 /* the small buttons wait at the edge until you come near; the others make room for them */
 .mini-ctrl { transition: transform .35s var(--ease); }
 .mini:hover .mini-ctrl { transform: translateX(-24px); }
 .mini-side { position: absolute !important; top: 12px; bottom: 12px; right: 13px; display: flex; flex-direction: column; justify-content: center; opacity: 0; transform: translateX(8px); transition: opacity .2s, transform .35s var(--ease); pointer-events: none; }
 .mini:hover .mini-side, .mini-side:focus-within { opacity: 1; transform: none; pointer-events: auto; }
 .mini-side button { width: 23px; height: 23px; border-radius: 50%; display: grid; place-items: center; } .mini-side .ic { width: 13px; height: 13px; }
-.mini-like.on { color: var(--ac); filter: brightness(1.45); }
+.mini-like.on { color: var(--ac); }
 .mini.empty .mini-ctrl, .mini.empty .mini-progress, .mini.empty .mini-like { opacity: .45; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

@@ -187,11 +187,11 @@ class NativeApp:
         api = Bridge(self)
         self.main = webview.create_window(
             MAIN_TITLE, url, width=geo.get("w", 1300), height=geo.get("h", 840), x=geo.get("x"), y=geo.get("y"),
-            min_size=(860, 580), js_api=api, background_color="#090707", text_select=False,
+            min_size=(860, 580), js_api=api, background_color="#0C1A33", text_select=False,
         )
         self.mini = webview.create_window(
             MINI_TITLE, url + "/static/mini.html", width=MINI_W, height=MINI_H, frameless=True,
-            easy_drag=True, on_top=True, hidden=True, resizable=False, js_api=api, background_color="#120D0C",
+            easy_drag=True, on_top=True, hidden=True, resizable=False, js_api=api, background_color="#0C1A33",
         )
         self.main.events.closing += self._on_closing
         self.main.events.loaded += lambda: print("[MuGo] native window loaded")

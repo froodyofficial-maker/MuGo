@@ -2353,7 +2353,7 @@ def _tray_loop(opener, on_quit=None):
     ico = BUNDLE_DIR / "packaging" / "mugo.ico"
     if not ico.exists():
         ico = APP_DIR.parent / "packaging" / "mugo.ico"
-    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (226, 53, 43, 255))
+    image = Image.open(ico) if ico.exists() else Image.new("RGBA", (64, 64), (124, 232, 220, 255))
 
     def quit_app(icon, _item):
         try:

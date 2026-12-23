@@ -287,7 +287,7 @@ function viewSongs() {
   lists.songs = songs.map(s => s.id);
   const total = songs.reduce((a, s) => a + (s.duration || 0), 0);
   if (!S.songs.length) return emptyState();
-  return `<div class="hero tint" style="${hue([cur()?.id, ...lists.songs].filter(Boolean))}"><h1>Your music</h1><p>${songs.length} songs · ${Math.round(total / 60)} min · all offline</p></div>
+  return `<div class="hero" style="${hue([cur()?.id, ...lists.songs].filter(Boolean))}"><h1>Your music</h1><p>${songs.length} songs · ${Math.round(total / 60)} min · all offline</p></div>
     <div class="searchbar">${icon('search')}<input id="q" placeholder="Search your music" value="${esc(S.q)}"></div>
     <div class="actions"><button class="pill grad" data-act="playall">${icon('play')}Play all</button><button class="pill" data-act="shuffleall">${icon('shuffle')}Shuffle</button></div>
     <div class="list">${songs.map((s, i) => songRow(s, i, 'songs')).join('')}</div>`;
@@ -297,7 +297,7 @@ function viewPlaylists() {
     const p = S.findPl(S.plOpen); if (!p) { S.plOpen = null; return viewPlaylists(); }
     const songs = p.songs.map(id => S.byId[id]).filter(s => s && S.have.has(s.id)); lists.pl = songs.map(s => s.id);
     return `<button class="back" data-act="plback">${icon('down')} Playlists</button>
-      <div class="hero tint" style="${hue(lists.pl)}"><h1>${esc(p.name)}</h1><p>${songs.length} songs</p></div>
+      <div class="hero" style="${hue(lists.pl)}"><h1>${esc(p.name)}</h1><p>${songs.length} songs</p></div>
       <div class="actions"><button class="pill grad" data-act="playpl">${icon('play')}Play</button><button class="pill" data-act="shufflepl">${icon('shuffle')}Shuffle</button></div>
       <div class="list">${songs.map((s, i) => songRow(s, i, 'pl')).join('')}</div>`;
   }
@@ -314,7 +314,8 @@ function emptyState() {
     ${S.pc ? `<button class="pill grad big" data-act="sync">${icon('sync')}Sync now</button>` : `${Native ? `<button class="pill grad big" data-act="find">${icon('search')}Find songs</button>` : ''}<button class="pill ${Native ? '' : 'grad'} big" data-act="settings">${icon('wifi')}Connect to your PC</button>`}</div>`;
 }
 const hue = ids => { const s = ids.map(id => S.byId[id]).find(s => s?.color); return s ? `--c:${s.color}` : ''; };
-const TONES = [['ember', 'Black and red', '#e2352b', '#150c0b'], ['mango', 'Mango', '#ffb01f', '#16241c'], ['lagoon', 'Lagoon', '#17b5a4', '#0d1d20'], ['cobalt', 'Cobalt', '#2f6fed', '#0f1830'], ['orchid', 'Orchid', '#c13fc4', '#231028']];
+const TONES = [['tide', 'Tide', '#2b86ff', '#12b5a6', '#f27ab5', '#0c1a33'], ['meadow', 'Meadow', '#2fbf71', '#c7d63a', '#1f93b8', '#0e231b'], ['candy', 'Candy', '#ff6fb1', '#7d5cff', '#ffb562', '#261336'], ['honey', 'Honey', '#ffb02e', '#e8743b', '#8fa03c', '#271a10'], ['dusk', 'Dusk', '#22a0a8', '#6a4ad8', '#c8812f', '#16131c']];
+if (!TONES.some(t => t[0] === ls.get('tone', 'tide'))) ls.set('tone', 'tide');
 function viewSettings() {
   const pc = S.pc;
   return `<div class="hero"><h1>Sync</h1><p>Your phone and your PC share their songs over your home Wi-Fi.</p></div>
@@ -337,7 +338,7 @@ function viewSettings() {
         <li>If the PC lists other addresses under “Also try”, type one of those instead.</li>
         <li>Test the address: open <b>http://${pc ? esc(pc.base.replace(/^https?:\/\//, '')) : 'PC-ADDRESS:7778'}/m</b> in Chrome on this phone. If that page doesn't load either, the network is blocking it.</li>
         <li>After a connection attempt, the PC's settings show whether the phone got through.</li></ol></details>
-    <div class="card"><h3>Colour</h3><div class="tones">${TONES.map(([v, l, a, b]) => `<button class="tone ${ls.get('tone', 'ember') === v ? 'on' : ''}" data-tone="${v}" aria-label="${l}" style="--a:${a};--b2:${b}"></button>`).join('')}</div></div>
+    <div class="card"><h3>Colour</h3><div class="tones">${TONES.map(([v, l, a, b, c, d]) => `<button class="tone ${ls.get('tone', 'tide') === v ? 'on' : ''}" data-tone="${v}" aria-label="${l}" style="--a:${a};--b2:${b};--c3:${c};--d:${d}"></button>`).join('')}</div></div>
     <div class="card"><h3>On this phone</h3><div class="kv"><span>Songs</span><b>${S.have.size}</b></div><div class="kv"><span>Space used</span><b id="used">…</b></div>
       <p class="muted">Songs deleted on your PC are removed here on the next sync. Songs you find or edit on this phone are sent to your PC, too. What you listen to here counts towards your MuGo recaps.</p></div>`;
 }

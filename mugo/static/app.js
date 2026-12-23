@@ -52,7 +52,7 @@ const S = { songs: [], byId: {}, playlists: [], videos: [], sig: '', route: { na
 const ready = s => s && s.status === 'ready';
 const thumb = s => s && s.thumb ? `/media/thumb/${s.id}?v=${s.thumbVer || 0}` : '';
 const thumbS = s => s && s.thumb ? thumb(s) + '&s=1' : '';        // the small copy, for lists and grids
-const tint = s => s && s.color ? `--c:${s.color}` : '';
+
 const artBase = (s, cls = '') => s && s.thumb
   ? `<img class="${cls}" src="${thumbS(s)}" alt="" loading="lazy" decoding="async" draggable="false">`
   : `<div class="noart ${cls}">${icon('music')}</div>`;
@@ -146,7 +146,7 @@ window.addEventListener('hashchange', () => {
   S.route = parseRoute();
   if (S.route.name !== 'search') { S.search = ''; addInput.value = ''; syncOmni(); }
   const from = S.morph; S.morph = null;
-  const go = () => { render(!from); $('#main').scrollTo({ top: 0, behavior: 'instant' }); adaptGlass(); };
+  const go = () => { render(!from); $('#main').scrollTo({ top: 0, behavior: 'instant' }); };
   if (from) morph(from, go, '.big-cover'); else go();
 });
 addInput.addEventListener('input', e => {
@@ -162,34 +162,24 @@ const darkMQ = matchMedia('(prefers-color-scheme: dark)');
 function applyTheme() {
   const t = store.get('theme', 'dark');
   document.documentElement.dataset.theme = t === 'auto' ? (darkMQ.matches ? 'dark' : 'light') : t;
-  document.documentElement.dataset.tone = store.get('tone', 'ember'); toneFromCover();
+  if (!['tide', 'meadow', 'candy', 'honey', 'dusk', 'cover'].includes(store.get('tone', 'tide'))) store.set('tone', 'tide');
+  document.documentElement.dataset.tone = store.get('tone', 'tide'); toneFromCover();
   window.dispatchEvent(new Event('resize'));      // canvases (waveform, radar) redraw in the new colours
 }
 darkMQ.addEventListener('change', applyTheme);
-/** The "cover" colour: buttons and highlights take the colour of the song that is playing. */
+const hue = c => {   // "r, g, b" → [hue, saturation %]
+  const [r, g, b] = c.split(',').map(Number), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510, d = (mx - mn) / 255;
+  return [Math.round((!d ? 0 : mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4) * 60), Math.round(100 * (d ? d / (1 - Math.abs(2 * l - 1)) : 0))];
+};
+/** The "from the cover" scheme: the lights, the base and the accent come from the song that is playing. */
 function toneFromCover() {
-  const st = document.documentElement.style, keys = ['--ac', '--on-ac', '--ac-l', '--ac-d'];
+  const st = document.documentElement.style, keys = ['--ac', '--on-ac', '--ac-l', '--ac-d', '--ti', '--ink', '--cv', '--lms', '--l1', '--l2', '--l3', '--l4'];
   if (document.documentElement.dataset.tone !== 'cover') return keys.forEach(k => st.removeProperty(k));
-  const [r, g, b] = (S.byId[Player.current]?.color || S.songs.find(s => s.color)?.color || '226, 53, 43').split(',').map(Number);
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510, d = (mx - mn) / 255, sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
-  const h = Math.round((!d ? 0 : mx === r ? ((g - b) / (mx - mn) + 6) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4) * 60), S1 = Math.round(sat * 100);
-  const light = h > 40 && h < 195 || S1 < 20;                 // yellow to cyan is bright: dark text on it
-  [`hsl(${h} ${S1}% ${light ? 56 : 50}%)`, light ? '#111' : '#fff', `hsl(${h} ${S1}% 32%)`, `hsl(${h} ${S1}% 72%)`].forEach((v, i) => st.setProperty(keys[i], v));
+  const [h, s] = hue(S.byId[Player.current]?.color || S.songs.find(x => x.color)?.color || '43, 134, 255'), k = s < 20 ? .25 : 1, c = (dh, sat, l) => `hsl(${(h + dh + 360) % 360} ${Math.round(sat * k)}% ${l}%)`;
+  [c(0, 92, 80), c(0, 60, 14), c(0, 70, 22), c(0, 95, 84), '24, 28, 44', c(0, 45, 18), c(0, 46, 13), c(0, 60, 94), c(0, 82, 58), c(42, 74, 52), c(-46, 82, 60), c(96, 60, 58)].forEach((v, i) => st.setProperty(keys[i], v));
 }
-/** Glass over a dark section switches to its dark version, so what is on it stays readable. */
-function adaptGlass() {
-  if (document.documentElement.dataset.theme === 'dark') { if (adaptGlass.lit) { adaptGlass.lit = false; $$('[data-adapt].on-dark').forEach(g => g.classList.remove('on-dark')); } return; }
-  adaptGlass.lit = true;
-  const dark = $$('.tile.on-dark', $('#view')).map(t => t.getBoundingClientRect());
-  for (const g of $$('[data-adapt]')) {
-    const r = g.getBoundingClientRect(), y = r.top + r.height / 2;
-    g.classList.toggle('on-dark', dark.some(d => y > d.top && y < d.bottom));
-  }
-}
-window.adaptGlass = adaptGlass;
-let adaptQ = 0;
-$('#main').addEventListener('scroll', () => { adaptQ ||= requestAnimationFrame(() => { adaptQ = 0; adaptGlass(); }); }, { passive: true });
-window.addEventListener('resize', adaptGlass);
+/** A playlist lends its colour to the first light while you are on its page. */
+function lightFor(c) { const w = $('#wall'); if (c) w.style.setProperty('--w1', `rgb(${c})`); else w.style.removeProperty('--w1'); }
 /** Watches how smoothly the page scrolls. If this computer can't keep up, the sidebar's glass (the
     largest piece) is simplified; the player and buttons keep theirs. */
 (() => {
@@ -251,8 +241,8 @@ function render(animate) {
   $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.route === r.name));
   const act = $('.nav a.active'), ind = $('#navInd');
   ind.style.opacity = act ? 1 : 0; if (act) ind.style.transform = `translateY(${act.offsetTop}px)`;
+  lightFor(r.name === 'playlist' && $('.collection-head', view)?.dataset.light);
   document.body.classList.toggle('bleed', !!view.querySelector(':scope > .tile'));
-  adaptGlass();
   $$('.pl-link').forEach(a => a.classList.toggle('active', r.name === 'playlist' && a.dataset.pl === r.arg));
   markPlaying();
 }
@@ -321,7 +311,7 @@ function speedDial() {
   if (picks.length < 3) return '';
   return `<section class="tile"><div class="section-head"><h2>Speed dial</h2><span class="sd-sub">What you play most. Right-click a song to pin it.</span></div>
     <div class="dial stagger">${picks.map(({ s, why }, i) => `
-      <div class="dial-tile" style="--i:${i};${tint(s)}" data-id="${s.id}">
+      <div class="dial-tile" style="--i:${i}" data-id="${s.id}">
         <div class="dial-cover">${artHTML(s)}</div>
         <div class="dial-info"><b>${esc(s.title)}</b><span>${esc(why)}</span></div>
         ${s.pinned ? `<span class="dial-pin" title="Pinned">${icon('pin')}</span>` : ''}
@@ -333,7 +323,7 @@ function viewHome() {
   const hiddenCount = S.songs.length - songs.length;
   const homePls = S.playlists.filter(p => !p.hidden), hiddenPls = S.playlists.length - homePls.length;
   if (!S.songs.length) return `
-    <section class="tile mist lead-tile"><h1>Let's build your library.</h1>
+    <section class="tile lead-tile"><h1>Let's build your library.</h1>
       <p>Find a song on YouTube and add it. It's saved to your computer, so it keeps playing offline.</p>
       <div class="pills"><a class="btn primary lg" href="#/youtube">Search YouTube</a><button class="btn ghost lg" data-act="import">Add files</button></div></section>
     <section class="tile"><div class="onboard stagger" style="margin-top:0">
@@ -350,17 +340,17 @@ function viewHome() {
   const top = [...readySongs].filter(s => s.plays).sort((a, b) => b.plays - a.plays).slice(0, 14);
   const len = total >= 3600 ? (total / 3600).toFixed(1) + ' hours' : Math.round(total / 60) + ' minutes';
   return `
-    <section class="tile mist lead-tile tint" style="${tint(last[0])}"><h1>${greeting()}.</h1>
+    <section class="tile lead-tile"><h1>${greeting()}.</h1>
       <p>${last.length ? `${readySongs.length} song${readySongs.length === 1 ? '' : 's'}, ${len}, all offline.` : songs.length ? 'Your first songs are downloading.' : 'Everything is hidden from Home.'}${hiddenCount ? ` <a href="#/library">${hiddenCount} hidden</a>` : ''}</p>
       ${last.length ? `<div class="pills" data-id="${last[0].id}"><button class="btn primary lg" data-act="resume">${icon('play')}<span>Continue</span></button><button class="btn ghost lg" data-act="shuffle-all">${icon('shuffle')}<span>Shuffle</span></button></div>
       <div class="shelf stagger">${last.map((s, i) => card(s, i)).join('')}</div>` : ''}</section>
     <section id="recapBanner" hidden></section>
     ${speedDial()}
-    ${busy.length ? `<section class="tile mist"><div class="section-head"><h2>Downloading</h2><a href="#/downloads">See all</a></div>
+    ${busy.length ? `<section class="tile"><div class="section-head"><h2>Downloading</h2><a href="#/downloads">See all</a></div>
       <div class="row-scroll">${busy.slice(0, 12).map((s, i) => card(s, i)).join('')}</div></section>` : ''}
-    <section class="tile mist"><div class="section-head"><h2>Recently added</h2><a href="#/library">Show all</a></div>
+    <section class="tile"><div class="section-head"><h2>Recently added</h2><a href="#/library">Show all</a></div>
       <div class="row-scroll stagger" data-ctx="recent">${recent.map((s, i) => card(s, i)).join('')}</div></section>
-    ${top.length > 2 ? `<section class="tile on-dark tint" style="--canvas:var(--cv);${tint(top[0])}"><div class="section-head"><h2>On repeat</h2></div>
+    ${top.length > 2 ? `<section class="tile"><div class="section-head"><h2>On repeat</h2></div>
       <div class="row-scroll stagger" data-ctx="top">${top.map((s, i) => card(s, i)).join('')}</div></section>` : ''}
     ${homePls.length ? `<section class="tile"><div class="section-head"><h2>Your playlists</h2>${hiddenPls ? `<a href="#/library">${hiddenPls} hidden</a>` : ''}</div>
       <div class="cards stagger">${homePls.map((p, i) => plCard(p, i)).join('')}</div></section>` : ''}`;
@@ -430,8 +420,8 @@ function viewCollection({ kicker, title, songs, cover, sub, emptyText, playlist,
   const coverEl = cover === 'liked' ? `<div class="big-cover liked">${icon('heartFill')}</div>`
     : `<div class="big-cover">${coverHTML(songs.map(s => s.id))}</div>`;
   const playable = songs.some(ready);
-  const hue = songs.find(s => s.color && s.thumb);
-  return `<div class="collection-head" style="${cover === 'liked' ? '' : tint(hue)}">${coverEl}<div class="ch-text">${kicker ? `<div class="ch-kicker">${kicker}</div>` : ''}
+  const first = songs.find(s => s.color && s.thumb);
+  return `<div class="collection-head" data-light="${cover === 'liked' ? '' : first?.color || ''}">${coverEl}<div class="ch-text">${kicker ? `<div class="ch-kicker">${kicker}</div>` : ''}
       <h1 class="ch-title" ${editable ? `contenteditable="true" spellcheck="false" data-rename-pl="${playlist}"` : ''}>${esc(title)}</h1>
       <div class="ch-meta">${sub || libSub(songs)}</div>
       <div class="ch-actions">
@@ -953,7 +943,7 @@ function updatePlayerMeta(changed) {
   if (changed) {
     pushStatus();
     window.DJ?.onSong(s);
-    if (s.thumb) extractColor(thumb(s)); else setDyn([226, 53, 43], [226, 53, 43]);
+    if (s.thumb) extractColor(thumb(s)); else setDyn([124, 232, 220], [124, 232, 220]);
     toneFromCover();
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: s.title, artist: s.artist || '', album: 'MuGo',
@@ -1241,7 +1231,7 @@ async function openSettings(scrollTo) {
     <div class="set-body">
     <h4 class="set-h">Look</h4><div class="set-group">
     ${row('Appearance', 'Auto follows Windows', `<div class="seg-toggle" data-pref="theme">${[['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']].map(([v, l]) => `<button data-v="${v}" class="${store.get('theme', 'dark') === v ? 'on' : ''}">${l}</button>`).join('')}</div>`)}
-    ${row('Colour', 'The last one follows the cover of the song that is playing', `<div class="tones" data-pref="tone">${[['ember', 'Black and red', '#e2352b', '#150c0b'], ['mango', 'Mango', '#ffb01f', '#16241c'], ['lagoon', 'Lagoon', '#17b5a4', '#0d1d20'], ['cobalt', 'Cobalt', '#2f6fed', '#0f1830'], ['orchid', 'Orchid', '#c13fc4', '#231028'], ['cover', 'From the cover', '', '']].map(([v, l, a, b]) => `<button class="tone ${store.get('tone', 'ember') === v ? 'on' : ''}" data-v="${v}" title="${l}" aria-label="${l}" style="--a:${a};--b:${b}"></button>`).join('')}</div>`)}
+    ${row('Colours', 'The last one follows the cover of the song that is playing', `<div class="tones" data-pref="tone">${[['tide', 'Tide', '#2b86ff', '#12b5a6', '#f27ab5', '#0c1a33'], ['meadow', 'Meadow', '#2fbf71', '#c7d63a', '#1f93b8', '#0e231b'], ['candy', 'Candy', '#ff6fb1', '#7d5cff', '#ffb562', '#261336'], ['honey', 'Honey', '#ffb02e', '#e8743b', '#8fa03c', '#271a10'], ['dusk', 'Dusk', '#22a0a8', '#6a4ad8', '#c8812f', '#16131c'], ['cover', 'From the cover']].map(([v, l, a, b, c, d]) => `<button class="tone ${store.get('tone', 'tide') === v ? 'on' : ''}" data-v="${v}" title="${l}" aria-label="${l}" style="--a:${a};--b:${b};--c3:${c};--d:${d}"></button>`).join('')}</div>`)}
     ${row('Glass', 'Panels bend and tint what is behind them. Turn it off on a slow computer', toggle('glass', store.get('glass', true)))}
     </div><h4 class="set-h">Playback</h4><div class="set-group">
     ${row('Keep playing after closing', 'Closing the window keeps the music going in the tray. Off = closing quits MuGo completely', toggle('trayOnClose', store.get('trayOnClose', false)))}

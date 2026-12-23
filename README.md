@@ -22,7 +22,7 @@ Double-click it, and MuGo opens. That's it: ffmpeg and the YouTube downloader ar
 ## What's new
 
 - **▶ YouTube inside MuGo:** search YouTube, watch a video, then press **Add song** to keep the audio in your library, or **Video** to save the whole thing as an MP4 (480p up to 4K). Saved videos are on the Downloads page and play offline. The start page suggests songs from the artist you play most, which means that artist's name is searched on YouTube when you open it.
-- **🎨 Black and red, and lots of colour:** sections, playlists and Speed dial take their colour from the covers in them. ⚙ Settings → Look has more colours: Mango, Lagoon, Cobalt, Orchid, or one that follows the song that's playing. Light and dark.
+- **🎨 Colour glass:** soft coloured light behind the whole app, with thin glass on top. Opening a playlist lights the page in that playlist's colour. ⚙ Settings → Look has five colour schemes (Tide, Meadow, Candy, Honey, Dusk) and one that follows the cover of the song that's playing. Each in dark and light.
 - **🎛 22 sounds and 6 new effects:** muffle, air, robot, stutter, spread and side to side, with new presets like Underwater, Party next door, Phonk, Stadium and 8-bit. On the phone, too.
 - **🎚 Live pitch:** change how high a song sounds without changing how fast it is, and hear it while you drag. In the Studio and on the phone.
 - **✨ Now Playing looks:** click the moving picture of the sound for the next one: bars, wave, mirror, dots or comets.

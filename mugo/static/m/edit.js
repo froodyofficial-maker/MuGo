@@ -150,7 +150,7 @@ const Editor = (() => {
     const cv = el?.querySelector('canvas'); if (!cv || !st.peaks) return;
     const d = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, w, h);
-    const ac = getComputedStyle(cv).getPropertyValue('--ac').trim() || '#e2352b';
+    const ac = getComputedStyle(cv).getPropertyValue('--ac').trim() || '#7ce8dc';
     const X = t => t / st.dur * w, n = Math.floor(w / 4), P = st.peaks;
     for (let i = 0; i < n; i++) {
       const t = (i + .5) / n * st.dur, i0 = Math.floor(i / n * P.length), i1 = Math.max(i0 + 1, Math.floor((i + 1) / n * P.length)); let m = 0; for (let j = i0; j < i1; j++) if (P[j] > m) m = P[j];

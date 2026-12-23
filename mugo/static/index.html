@@ -6,7 +6,7 @@
 <title>MuGo</title>
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <script>/* light or dark before the first paint */
-(function () { var t = 'dark', c = 'ember'; try { t = JSON.parse(localStorage.getItem('mugo.theme')) || t; c = JSON.parse(localStorage.getItem('mugo.tone')) || c; } catch (e) {}
+(function () { var t = 'dark', c = 'tide'; try { t = JSON.parse(localStorage.getItem('mugo.theme')) || t; c = JSON.parse(localStorage.getItem('mugo.tone')) || c; } catch (e) {}
   document.documentElement.dataset.tone = c;
   document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t; })();</script>
 <link rel="stylesheet" href="/static/app.css">
@@ -21,6 +21,7 @@
   function out() { el.classList.add('out'); setTimeout(function () { el.remove(); }, 600); }
   setTimeout(out, 1300); el.addEventListener('click', out); })();</script>
 
+<div id="wall" aria-hidden="true"></div>
 <!-- the page fills the whole window; everything else is glass floating over it -->
 <main class="main" id="main"><section class="view" id="view"></section></main>
 
@@ -44,17 +45,17 @@
 
 <!-- ============ ONE FIELD FOR EVERYTHING ============ -->
 <header class="topbar">
-  <form class="omni" id="addForm" autocomplete="off" data-glass="pill" data-adapt>
+  <form class="omni" id="addForm" autocomplete="off" data-glass="pill">
     <i data-icon="search"></i>
     <input id="searchInput" placeholder="Search, or paste a YouTube link" spellcheck="false" aria-label="Search your music or YouTube, or paste a YouTube link">
     <kbd>/</kbd>
     <button class="btn primary sm" type="submit" id="omniGo" hidden></button>
   </form>
-  <button class="round" id="importBtn" type="button" title="Add music or video files from this computer" data-glass="pill" data-adapt><i data-icon="folder"></i></button>
+  <button class="round" id="importBtn" type="button" title="Add music or video files from this computer" data-glass="pill"><i data-icon="folder"></i></button>
 </header>
 
 <!-- ============ PLAYER ============ -->
-<footer class="player" id="player" data-glass="bar" data-adapt>
+<footer class="player" id="player" data-glass="bar">
   <div class="p-controls">
     <button class="icon-btn" id="pShuffle" title="Shuffle (S)"><i data-icon="shuffle"></i></button>
     <button class="icon-btn" id="pPrev" title="Previous"><i data-icon="prev"></i></button>

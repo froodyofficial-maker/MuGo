@@ -347,7 +347,7 @@ const Spatial = (() => {
     if (!W) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
-    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), ac = css.getPropertyValue('--ac').trim() || '#e2352b', dim = css.getPropertyValue('--wave').trim();
+    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), ac = css.getPropertyValue('--ac').trim() || '#7ce8dc', dim = css.getPropertyValue('--wave').trim();
     const r = ROOMS[s.room];
     const extent = Math.max(s.distance * 1.7, r ? Math.max(r.w, r.d) / 2 : 0, 2.2);
     const sc = Math.min(W, H) / 2 / extent * .92, cx = W / 2, cy = H / 2;

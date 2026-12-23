@@ -56,9 +56,9 @@
 .recap-card b { display: block; } .recap-card span { color: var(--muted); font-size: 12px; }
 .recap-ov { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; outline: none; color: #fff; animation: fade .3s; background: rgba(6, 4, 4, .9); }
 /* each card is one flat colour; the change of colour marks the next chapter */
-.rv-slide { --sl-mu: rgba(255,255,255,.72); --sl-box: rgba(var(--td), .09); --sl-bar: var(--ac); background: var(--lf); color: #f7f4f3; }
-.rv-slide[data-t="1"], .rv-slide[data-t="4"] { --sl-mu: color-mix(in srgb, var(--on-ac) 84%, transparent); --sl-box: color-mix(in srgb, var(--on-ac) 14%, transparent); --sl-bar: var(--on-ac); background: var(--ac); color: var(--on-ac); }
-.rv-slide[data-t="2"], .rv-slide[data-t="5"] { --sl-mu: rgba(var(--ti), .72); --sl-box: rgba(var(--ti), .07); --sl-bar: var(--ac); background: var(--lms); color: var(--ink); }
+.rv-slide { background-image: radial-gradient(90% 60% at 85% 0%, color-mix(in srgb, var(--l1) 55%, transparent), transparent 75%), radial-gradient(90% 60% at 0% 100%, color-mix(in srgb, var(--l2) 50%, transparent), transparent 75%) !important; --sl-mu: rgba(255,255,255,.72); --sl-box: rgba(var(--td), .09); --sl-bar: var(--ac); background: var(--lf); color: #f7f4f3; }
+.rv-slide[data-t="1"], .rv-slide[data-t="4"] { background-image: none !important; --sl-mu: color-mix(in srgb, var(--on-ac) 84%, transparent); --sl-box: color-mix(in srgb, var(--on-ac) 14%, transparent); --sl-bar: var(--on-ac); background: var(--ac); color: var(--on-ac); }
+.rv-slide[data-t="2"], .rv-slide[data-t="5"] { background-image: radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--l3) 45%, transparent), transparent 75%) !important; --sl-mu: rgba(var(--ti), .72); --sl-box: rgba(var(--ti), .07); --sl-bar: var(--ac); background: var(--lms); color: var(--ink); }
 .rv-card { position: relative; height: min(88vh, 860px); aspect-ratio: 9 / 16; max-width: calc(100vw - 24px); border-radius: 18px; overflow: hidden;
   background: var(--lf); animation: modalIn .6s var(--ease); }
 .rv-bars { position: absolute; top: 12px; left: 14px; right: 14px; display: flex; gap: 4px; z-index: 5; }
@@ -183,6 +183,6 @@
 
 /* ---------------- colour picker (settings) ---------------- */
 .tones { display: flex; gap: 9px; flex: none; }
-.tone { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); box-shadow: inset 0 0 0 1px var(--border-2); transition: transform .3s var(--ease); }
+.tone { width: 30px; height: 30px; border-radius: 50%; background: radial-gradient(circle at 28% 22%, var(--a), transparent 62%), radial-gradient(circle at 80% 38%, var(--b), transparent 60%), radial-gradient(circle at 40% 92%, var(--c3), transparent 60%), var(--d); box-shadow: inset 0 0 0 1px var(--border-2); transition: transform .3s var(--ease); }
 .tone:active { transform: scale(.9); } .tone.on { outline: 2px solid var(--text); outline-offset: 2px; }
-.tone[data-v="cover"] { background: conic-gradient(#e2352b, #ffb01f, #17b5a4, #2f6fed, #c13fc4, #e2352b); }
+.tone[data-v="cover"] { background: conic-gradient(#ff9b73, #ffd166, #2fbf71, #35c2ea, #7a63ff, #ff6fb1, #ff9b73); }

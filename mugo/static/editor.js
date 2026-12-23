@@ -353,7 +353,7 @@ const Studio = (() => {
           <b class="tune-v" data-s="semisVal"></b>
           <button class="chip" data-s="natural" title="On: only the notes move, the singer still sounds like the same person. Off: voices get deeper or smaller too">Keep the voice natural</button>
           <button class="chip" data-s="semiReset">Reset</button>
-          <span class="sel-label">Changes how high the song sounds, not how fast it is. You hear it live</span>
+          <span class="sel-label">Live, and the speed stays the same</span>
         </div>
         <div class="legend">
           <span><i style="background:rgba(${COLORS.cut},.8)"></i>Cut out</span>
@@ -592,7 +592,7 @@ const Studio = (() => {
     const { w, h } = canvasSize(); const dpr = devicePixelRatio || 1;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), ac = css.getPropertyValue('--ac').trim() || '#e2352b', dim = css.getPropertyValue('--wave').trim();
+    const css = getComputedStyle(cv), ink = css.getPropertyValue('--text').trim(), ac = css.getPropertyValue('--ac').trim() || '#7ce8dc', dim = css.getPropertyValue('--wave').trim();
     const X = t => t / st.dur * w;
     // segment backgrounds
     for (const s of st.segs) {
